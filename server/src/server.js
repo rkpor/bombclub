@@ -768,6 +768,9 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'internal-error' });
 });
 
-app.listen(CONFIG.port, () => {
-  console.log(`[bombclub] listening on http://localhost:${CONFIG.port}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(CONFIG.port, () => {
+    console.log(`[bombclub] listening on http://localhost:${CONFIG.port}`);
+  });
+}
+export default app;
