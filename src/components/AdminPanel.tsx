@@ -954,10 +954,10 @@ export function AdminPanel({
   }, [open, unlocked, liveMode, onChange]);
 
   /* ردیف‌های تب بازیکنان: در حالت زنده از دادهٔ واقعی سرور (AdminUserRow) ساخته می‌شوند — همان UI ردیف
-     v95: اگر سرور فهرست را نداد (خطا/۴۰۳)، برای این که هیچ دراپ‌داونی خالی نماند، فهرست محلی نشان داده می‌شود */
+     v96: پایان دادهٔ دمو — در حالت آفلاین هیچ بازیکن ساختگی نمایش داده نمی‌شود؛ فهرست واقعی فقط از دیتابیس سرور می‌آید */
   const panelPlayers: AdminPlayer[] = useMemo(() => {
-    if (!liveMode) return admin.players;
-    if (liveUsers.length === 0 && (liveErr || live403)) return admin.players;
+    if (!liveMode) return [];
+    if (liveUsers.length === 0 && (liveErr || live403)) return [];
     return liveUsers.map((u) => ({
       id: u.id,
       name: u.name,
@@ -975,9 +975,16 @@ export function AdminPanel({
 
   /* ————— v95: خودترمیم انتخاب‌های کهنه — وقتی فهرست واقعی سرور می‌رسد، اگر نام انتخاب‌شدهٔ قبلی
      (از لیست محلی/seed) در آن نیست، خودکار به اولین بازیکن واقعی می‌رود تا دراپ‌داون‌های XP/رنک/
-     شارژ/ViP/تیکت هرگز روی نامی نامعتبر بمانند ————— */
+     شارژ/ViP/تیکت هرگز روی نامی نامعتبر بمانند — v96: با فهرست خالی، انتخاب‌ها هم پاک می‌شوند ————— */
   useEffect(() => {
-    if (panelPlayers.length === 0) return;
+    if (panelPlayers.length === 0) {
+      setXpPlayer("");
+      setChargePlayer("");
+      setVipTarget("");
+      setTkPlayer("");
+      setRapPlayer("");
+      return;
+    }
     const names = new Set(panelPlayers.map((p) => p.name));
     const first = panelPlayers[0].name;
     setXpPlayer((v) => (names.has(v) ? v : first));
@@ -2696,7 +2703,7 @@ export function AdminPanel({
                   </ASelect>
                 </AForm>
                 <AForm label="یا شناسهٔ دلخواه (اگر در فهرست نیست)">
-                  <AInput value={vipCustom} placeholder="مثلاً RezaKing" onChange={(e) => { setVipCustom(e.target.value); setVipMsg(null); }} />
+                  <AInput value={vipCustom} placeholder="مثلاً آرش_۷۷" onChange={(e) => { setVipCustom(e.target.value); setVipMsg(null); }} />
                 </AForm>
                 <AForm label="قیمت اکانت ViP در فروشگاه (بمب گلد)">
                   {/* v92: در حالت زنده، قیمت ViP روی سرور هم هم‌گام می‌شود (best-effort) */}
@@ -2837,6 +2844,11 @@ export function AdminPanel({
               </span>
             </div>
             {/* v92: وضعیت بارگیری/خطای فهرست زندهٔ سرور — پیام صادقانه */}
+            {!liveMode && (
+              <div className="mb-2 rounded-xl bg-amber-500/10 px-3 py-3 text-[12px] font-bold leading-relaxed text-amber-200 ring-1 ring-amber-400/30">
+                حالت محلی — فهرست واقعی بازیکنان (XP، رنک، گلد و…) فقط با اتصال به سرور کلاب بارگیری می‌شود؛ دیگر هیچ دادهٔ ساختگی نمایش داده نمی‌شود.
+              </div>
+            )}
             {liveMode && liveLoading && <div className="mb-2 rounded-xl bg-white/[0.04] px-3 py-3 text-center text-[12px] text-white/50">در حال دریافت فهرست زندهٔ کاربران از سرور…</div>}
             {liveMode && liveErr && <div className="mb-2 rounded-xl bg-rose-500/10 px-3 py-3 text-center text-[12px] font-bold text-rose-200 ring-1 ring-rose-400/30">{liveErr}</div>}
             <div className="flex flex-col gap-2">
@@ -4202,7 +4214,7 @@ export function AdminPanel({
                 <div className="text-[11.5px] font-bold text-white/65">ثبت ریپورت دستی توسط کادر</div>
                 <FormGrid>
                   <AForm label="نام بازیکن مقصد">
-                    <AInput value={manualRepTarget} onChange={(e) => setManualRepTarget(e.target.value)} placeholder="مثلاً Kian_021" dir="ltr" />
+                    <AInput value={manualRepTarget} onChange={(e) => setManualRepTarget(e.target.value)} placeholder="مثلاً آرش_۷۷" dir="ltr" />
                   </AForm>
                   <AForm label="دلیل">
                     <ASelect value={manualRepReason} onChange={(v) => setManualRepReason(v as typeof manualRepReason)}>
@@ -4628,7 +4640,7 @@ export function AdminPanel({
               <div className="mt-2.5">
                 <FormGrid>
                   <AForm label="نام بازیکن">
-                    <AInput placeholder="مثلاً Amir_77" value={tmName} onChange={(e) => setTmName(e.target.value)} />
+                    <AInput placeholder="مثلاً آرش_۷۷" value={tmName} onChange={(e) => setTmName(e.target.value)} />
                   </AForm>
                   <AForm label="دلیل">
                     <AInput placeholder="مثلاً توهین در چت" value={tmReason} onChange={(e) => setTmReason(e.target.value)} />

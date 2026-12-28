@@ -1973,7 +1973,7 @@ function FriendsTab() {
             value={addName}
             onChange={(e) => { setAddName(e.target.value); setAddMsg(null); }}
             onKeyDown={(e) => e.key === 'Enter' && send()}
-            placeholder={t('نام دقیق بازیکن، مثل Amir_77', "Exact player name, e.g. Amir_77")}
+            placeholder={t('نام دقیق بازیکن، مثل آرش_۷۷', "Exact player name, e.g. Arash_77")}
             className="h-11 min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.05] px-3.5 text-[14px] outline-none placeholder:text-white/30 focus:border-violet-400/60"
           />
           <button onClick={send} className="btn-primary flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold transition active:scale-95">

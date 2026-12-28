@@ -76,6 +76,10 @@ export interface BootstrapResp {
   /** v93: دنبال‌کردن واقعی — منبع حقیقت، سرور */
   socialFollow: ApiFollowView;
   serverAdminId: string;
+  /** v96: نسخهٔ سرور — اگر با نسخهٔ بوت فرق کند، کلاینت درجا ریلود می‌کند */
+  version?: string;
+  /** v96: شمارهٔ بازنگری دیتابیس سرور */
+  rev?: number;
 }
 
 /** v93: ردیف واقعی کاربر از سرور — همهٔ آمار از دیتابیس دائمی */
@@ -277,6 +281,9 @@ export const api = {
     }),
   me: () => request<{ ok: true; me: ApiMe }>('/api/me'),
   bootstrap: () => request<BootstrapResp>('/api/club/bootstrap'),
+  /* ————— v96: همگام‌سازی اقتصادی — پیشرفت واقعی بازیکن در دیتابیس دائمی سرور ————— */
+  economy: (delta: { coins?: number; xp?: number; scores?: Record<string, { rating?: number; best?: number; wins?: number; losses?: number; plays?: number }> }) =>
+    request<{ ok: true; me: ApiMe; rev: number }>('/api/economy', { method: 'POST', body: JSON.stringify(delta) }),
   ticker: () => request<{ ok: true; enabled: boolean; items: TickerApiItem[] }>('/api/ticker'),
   tickerAdd: (text: string, tone: string) =>
     request<{ ok: true; item: TickerApiItem }>('/api/ticker', { method: 'POST', body: JSON.stringify({ text, tone }) }),

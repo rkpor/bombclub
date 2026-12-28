@@ -51,7 +51,7 @@ export const CONFIG = {
   /** عمر توکن نشست */
   tokenTtlMs: num(process.env.TOKEN_TTL_H, 12) * 3_600_000,
   distDir: path.join(WORKSPACE_ROOT, 'dist'),
-  version: 'v92',
+  version: 'v96',
 };
 
 /** کلید امضای توکن‌ها — اگر در env نبود، یک‌بار ساخته و در data/.session-secret ذخیره می‌شود */

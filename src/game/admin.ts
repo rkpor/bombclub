@@ -216,22 +216,24 @@ export interface AdminState {
 const KEY = "bombclub-admin-v1";
 const now = Date.now();
 
-const seedPlayers: AdminPlayer[] = [
-  { id: "u1", name: "Amir_77", level: 11, xp: 2600, coins: 48.5, wins: 142, losses: 96, status: "active", lastSeen: now - 120000, joined: now - 86400000 * 80, vip: true },
-  { id: "u2", name: "Sara.Queen", level: 9, xp: 2120, coins: 21.8, wins: 88, losses: 71, status: "active", lastSeen: now - 400000, joined: now - 86400000 * 52, vip: false },
-  { id: "u3", name: "RezaKing", level: 14, xp: 3360, coins: 129, wins: 310, losses: 180, status: "active", lastSeen: now - 60000, joined: now - 86400000 * 120, vip: true },
-  { id: "u4", name: "Niloofar", level: 6, xp: 1290, coins: 7.2, wins: 39, losses: 44, status: "muted", lastSeen: now - 3600000, joined: now - 86400000 * 25, vip: false },
-  { id: "u5", name: "Parsa_Pro", level: 17, xp: 4030, coins: 342, wins: 512, losses: 209, status: "active", lastSeen: now - 20000, joined: now - 86400000 * 190, vip: true },
-  { id: "u7", name: "مدیر بمب", level: 20, xp: 4870, coins: 999, wins: 640, losses: 210, status: "active", lastSeen: now - 5000, joined: now - 86400000 * 365, vip: true },
-  { id: "u6", name: "Kian_021", level: 5, xp: 1140, coins: 3.1, wins: 22, losses: 31, status: "banned", lastSeen: now - 86400000 * 2, joined: now - 86400000 * 14, vip: false },
-];
+/* ————— v96: پایان دادهٔ دمو —————
+   فهرست بازیکنان و تراکنش‌های ساختگی کامل حذف شد؛ دادهٔ واقعی فقط از دیتابیس سرور
+   (‎/api/admin/users‎ و ‎/api/admin/deposits‎) می‌آید. ذخیرهٔ قدیمی دستگاه‌ها هم هنگام
+   لود از رکوردهای seed پاک‌سازی می‌شود تا هیچ اسم جعلی‌ای باقی نماند. */
+const seedPlayers: AdminPlayer[] = [];
 
-const seedTxs: AdminTx[] = [
-  { id: "tx-1", player: "Amir_77", currency: "CARD", payAmount: 3000000, coins: 120, status: "pending", ts: now - 900000, hash: "کارت‌به‌کارت" },
-  { id: "tx-2", player: "Sara.Queen", currency: "TRX", payAmount: 36, coins: 120.9, status: "pending", ts: now - 1500000, hash: "0xa23d…91c0" },
-  { id: "tx-3", player: "Parsa_Pro", currency: "TRX", payAmount: 179, coins: 601.4, status: "approved", ts: now - 9200000, hash: "0x77bc…3f11" },
-  { id: "tx-5", player: "RezaKing", currency: "MG", payAmount: 45, coins: 45, status: "approved", ts: now - 6400000, hash: "manual", note: "شارژ دستی پس از تماس پشتیبانی", manual: true },
-];
+const seedTxs: AdminTx[] = [];
+
+/** v96: نام‌های seed قدیمی — در ذخیرهٔ قدیمی پیدا شوند، پاک می‌شوند */
+const legacySeedNames = new Set([
+  "Amir_77",
+  "Sara.Queen",
+  "RezaKing",
+  "Niloofar",
+  "Parsa_Pro",
+  "مدیر بمب",
+  "Kian_021",
+]);
 
 const seedNotifs: AdminNotif[] = [
   {
@@ -324,33 +326,15 @@ const seedSettings: AdminSettings = {
 
 const seedStorePrices: Record<string, number> = {};
 
-const seedAccounts: AdminAccount[] = [
-  {
-    id: "acc-1",
-    name: "Parsa_Pro",
-    role: "manager",
-    pass: "parsa-mg",
-    grantedAt: now - 86400000 * 6,
-    grantedBy: "مدیر بمب",
-  },
-  {
-    id: "acc-2",
-    name: "Amir_77",
-    role: "moderator",
-    pass: "amir-mod",
-    grantedAt: now - 86400000 * 3,
-    grantedBy: "مدیر بمب",
-  },
-];
+/* v96: حساب‌های اعطایی ساختگی حذف شد — اعطای ادمینی واقعی فقط روی سرور با ADMIN_ID معنا دارد */
+const seedAccounts: AdminAccount[] = [];
 
 export const initialAdminState = (): AdminState => ({
   players: seedPlayers.map((p) => ({ ...p })),
   txs: seedTxs.map((t) => ({ ...t })),
   notifications: seedNotifs.map((n) => ({ ...n })),
-  logs: [
-    { id: "l2", kind: "wallet", text: "درخواست شارژ کارت‌به‌کارت ۳٬۰۰۰٬۰۰۰ تومانی از Amir_77 در انتظار تأیید", ts: now - 900000 },
-    { id: "l3", kind: "admin", text: "ورود مدیر سامانه با موفقیت انجام شد", ts: now - 1200000 },
-  ],
+  /* v96: لاگ‌های ساختگی حذف شد — دفتر فعالیت از صفرِ صادقانه شروع می‌شود */
+  logs: [],
   settings: { ...seedSettings },
   storePrices: { ...seedStorePrices },
   accounts: seedAccounts.map((a) => ({ ...a })),
@@ -467,23 +451,27 @@ export function loadAdmin(): AdminState {
       };
     }
     /* حساب‌های اعطایی (اعطای ادمینی): ذخیرهٔ قدیمی فاقد آن است */
+    /* v96: حساب‌های seed ساختگی قدیمی هم از ذخیرهٔ قدیمی پاک می‌شوند */
     const accounts = Array.isArray(p.accounts)
       ? p.accounts.filter(
           (a): a is AdminAccount =>
-            !!a && typeof a === "object" && typeof a.name === "string" && typeof a.pass === "string" && !!a.role,
+            !!a && typeof a === "object" && typeof a.name === "string" && typeof a.pass === "string" && !!a.role && !legacySeedNames.has(a.name),
         )
       : base.accounts;
     return {
       /* v40: مهاجرت XP — ذخیرهٔ قدیمی فاقد xp است؛ از لول ذخیره‌شده مشتق می‌شود */
+      /* v96: پاک‌سازی رکوردهای seed قدیمی — بازیکنان ساختگی دیگر از ذخیرهٔ قدیمی هم نمی‌آیند */
       players: Array.isArray(p.players)
-        ? p.players.map((pl: AdminPlayer) => ({
-            ...pl,
-            xp: pl && typeof pl.xp === "number" && isFinite(pl.xp) && pl.xp >= 0
-              ? Math.round(pl.xp)
-              : Math.max(0, ((pl?.level ?? 1) - 1) * 250),
-          }))
+        ? p.players
+            .filter((pl: AdminPlayer) => !!pl && typeof pl.name === "string" && !legacySeedNames.has(pl.name))
+            .map((pl: AdminPlayer) => ({
+              ...pl,
+              xp: pl && typeof pl.xp === "number" && isFinite(pl.xp) && pl.xp >= 0
+                ? Math.round(pl.xp)
+                : Math.max(0, ((pl?.level ?? 1) - 1) * 250),
+            }))
         : base.players,
-      txs: Array.isArray(p.txs) ? p.txs : base.txs,
+      txs: Array.isArray(p.txs) ? p.txs.filter((t: AdminTx) => !!t && !legacySeedNames.has(String(t.player || ""))) : base.txs,
       notifications: Array.isArray(p.notifications) ? p.notifications : base.notifications,
       logs: Array.isArray(p.logs) ? p.logs : base.logs,
       settings,

@@ -38,6 +38,19 @@ import { addHealth, applyDailyRefill, applyTimedRefill, loadHealth, payHealth, s
 import { dailyLoginCredit, creditMuteFor, creditOf, creditMuteRemaining } from '@/game/credit'; /* v65: پاداش ورود روزانهٔ اعتبار + دروازهٔ اعتبار */
 import { ensurePlayerHonors, perksOf } from '@/game/honors'; /* v59: قاب شروع + انرژی نشان */
 import { sfx } from '@/game/sound';
+import {
+  connectSSE,
+  consumeServerGuard,
+  disconnectSSE,
+  kickEconomyFlush,
+  markServerApply,
+  noteBootVersion,
+  noteEconomyDelta,
+  noteServerRev,
+  noteServerVersion,
+  setEconomyAppliedHandler,
+  subscribeSync,
+} from './sync'; /* v96: همگام‌سازی زوا — دیتابیس واقعی + اعمال فوری */
 
 export type Screen = 'auth' | 'home' | 'games' | 'play' | 'quick' | 'profile' | 'live' | 'admin' | 'rules';
 export type Overlay = 'drawer' | 'notifications' | 'support' | 'game' | 'store' | 'treasure' | 'tournament' | null;
@@ -782,8 +795,14 @@ export function AppProvider({
   /* v41: ارجاع دیرهنگام نوتیف برای لایهٔ دوستان (پذیرش خودکار/درخواست ورودی) */
   pushNotifRef.current = pushNotif;
 
-  /* ————— v92: نشست واقعی سرور — ورود تلگرامی با initData + همگام‌سازی دوره‌ای ————— */
+  /* ————— v92: نشست واقعی سرور — ورود تلگرامی با initData + همگام‌سازی دوره‌ای —————
+     v96: اقتصاد سرور-محور — coins/xp فقط از دیتابیس واقعی سرور اعمال می‌شوند؛
+     پیشرفت محلی با دلتا روی /api/economy به همان دیتابیس پُست می‌شود، پس حساب بازیکن
+     روی همهٔ دستگاه‌ها و در پنل مدیریت یکی است و اهدای XP/گلد از پنل «درجا» روی کاربر می‌نشیند. */
   const bootedRef = useRef(false);
+  const ecoArmedRef = useRef(false);
+  const ecoRef = useRef({ coins: 0, xp: 0 });
+  const bootVersionRef = useRef('');
   const applyServerMe = useCallback(
     (me: ApiMe, opts?: { fresh?: boolean }) => {
       try {
@@ -805,12 +824,20 @@ export function AppProvider({
           setMyAdminName(admin.settings.adminName);
           saveAdminAccountName(admin.settings.adminName);
         }
-        /* اقتصاد واقعی: سکهٔ سرور منبع حقیقت است (بیشینهٔ محلی/سرور برای جلوگیری از افت لحظه‌ای) */
-        updateClub((c) => ({ ...c, coins: Math.max(c.coins, Math.round(me.coins * 100) / 100) }));
         if (me.vip && me.vip.until > Date.now()) grantVip(me.name, 'سرور کلاب', 'admin');
         if (me.inventory?.length) {
           updateCosmetics((prev) => ({ ...prev, owned: [...new Set([...prev.owned, ...me.inventory])] }));
         }
+        /* ————— v96: اقتصاد واقعی — سرور منبع حقیقت است —————
+           مقدارهای دقیق دیتابیس (پس از اهدای ادمین، تأیید رسید، برد بازی‌ها) مستقیم
+           روی پروفایل می‌نشیند؛ watcher هم‌گام‌سازی همین‌جا مسلح می‌شود تا هر تغییر
+           محلی بعدی به‌صورت دلتا به سرور برگردد — بدون حلقه و بدون دو-شمارش. */
+        const srvCoins = Math.max(0, Math.round(me.coins * 100) / 100);
+        const srvXp = Math.max(0, Math.round(me.xp || 0));
+        updateClub((c) => ({ ...c, coins: srvCoins, xp: srvXp }));
+        markServerApply(srvCoins, srvXp);
+        ecoRef.current = { coins: srvCoins, xp: srvXp };
+        ecoArmedRef.current = true;
       } catch {
         /* هرگز نشست را نمی‌شکند */
       }
@@ -818,6 +845,29 @@ export function AppProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [admin.settings.adminName, updateClub, updateCosmetics],
   );
+
+  /* ————— v96: watcher اقتصادی — هر تغییر واقعی محلی دلتا می‌شود و به دیتابیس سرور می‌رود —————
+     برد بازی، صندوق، خرید استودیو، هدیهٔ سطح و … همه از این یک نقطهٔ واحد عبور می‌کنند؛
+     اعمال‌های سرور با guard مصرف می‌شوند تا حلقهٔ بی‌پایان ساخته نشود. */
+  useEffect(() => {
+    if (!ecoArmedRef.current) return;
+    const prev = ecoRef.current;
+    const dCoins = Math.round((club.coins - prev.coins) * 100) / 100;
+    const dXp = Math.round(club.xp - prev.xp);
+    if (dCoins === 0 && dXp === 0) return;
+    if (consumeServerGuard(club.coins, club.xp)) {
+      ecoRef.current = { coins: club.coins, xp: club.xp };
+      return;
+    }
+    ecoRef.current = { coins: club.coins, xp: club.xp };
+    noteEconomyDelta({ coins: dCoins || undefined, xp: dXp || undefined });
+  }, [club.coins, club.xp]);
+
+  /* ————— v96: پاسخ flush اقتصادی — مقدارهای تأییدشدهٔ سرور همان‌جا اعمال می‌شود ————— */
+  useEffect(() => {
+    setEconomyAppliedHandler((me) => applyServerMe(me));
+    return () => setEconomyAppliedHandler(null);
+  }, [applyServerMe]);
 
   /* بوت واقعی: تشخیص سرور + ورود تلگرامی با initData امضاشده */
   useEffect(() => {
@@ -857,14 +907,31 @@ export function AppProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* همگام‌سازی دوره‌ای با سرور (۳۰ ثانیه) — کاربران واقعی، شمارش آنلاین، سکه و ViP */
+  /* ————— v96: همگام‌سازی زوا با سرور — SSE + پولینگ کمکی —————
+     هر تغییر روی سرور (اهدای XP/گلد از پنل مدیریت، تأیید رسید، پیام چت، خرید …)
+     با SSE بلافاصله به همین دستگاه push می‌شود و درجا اعمال می‌شود؛
+     پولینگ ۸ ثانیه‌ای فقط تورِ اطمینان است و با برگشتن اتصال، پیشرفت آفلاین هم پُست می‌شود. */
   useEffect(() => {
-    if (decorative || !live || !sessionReady) return;
+    /* v96: کافیست نشست واقعی روی سرور داشته باشیم (تلگرام یا وب/مهمان) */
+    if (decorative || !live || (!sessionReady && !apiState.token)) return;
     let stop = false;
+    let inFlight = false;
     const pull = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const b = await apiClient.bootstrap();
         if (stop) return;
+        /* v96: نسخهٔ سرور — اگر با نسخهٔ بوت فرق کند، ریلود اتوماتیک درجا */
+        const srvVersion = String(b.version || '');
+        if (!bootVersionRef.current) {
+          bootVersionRef.current = srvVersion;
+          noteBootVersion(srvVersion);
+        } else if (noteServerVersion(srvVersion)) {
+          try { window.location.reload(); } catch { /* noop */ }
+          return;
+        }
+        noteServerRev(b.rev || 0);
         setServerUsers(b.users || []);
         /* v93: رجیستری آمار واقعی — لول/برد/دنبال‌کنندهٔ همه از سرور */
         setRealUsersIndex(b.users || []);
@@ -874,26 +941,42 @@ export function AppProvider({
         setOnline(b.online || 0);
         applyServerMe(b.me);
         syncTickerFromServer(b.ticker || []); /* v92: پیام‌های واقعی کادر از سرور */
+        /* v96: با برگشتن اتصال، پیشرفت انباشتهٔ آفلاین به دیتابیس می‌رود */
+        kickEconomyFlush();
       } catch {
-        /* قطعی موقت — در تیک بعدی دوباره */
+        /* قطعی موقت — تیک بعدی/SSE دوباره */
+      } finally {
+        inFlight = false;
       }
     };
-    pull();
-    const id = window.setInterval(pull, 30_000);
+    void pull();
+    const id = window.setInterval(() => void pull(), 8000);
+    /* v96: push فوری SSE — هر تغییر دیتابیس سرور = هم‌گام‌سازی درجا */
+    const unsub = subscribeSync(() => {
+      if (!stop) void pull();
+    });
+    connectSSE(apiState.token);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void pull();
+    };
+    document.addEventListener('visibilitychange', onVis);
     return () => {
       stop = true;
       window.clearInterval(id);
+      unsub();
+      disconnectSSE();
+      document.removeEventListener('visibilitychange', onVis);
     };
   }, [live, sessionReady, applyServerMe]);
 
   const submitScore = useCallback(
     (game: 'hokm' | 'spades' | 'shelem' | 'backgammon' | 'football' | 'paintball', result: 'win' | 'loss' | 'draw', score: number) => {
       if (!live || !apiState.token) return;
-      apiClient.submitScore(game, result, score)
-        .then((res) => updateClub((c) => ({ ...c, coins: Math.max(c.coins, Math.round(res.me.coins * 100) / 100) })))
-        .catch(() => { /* قطعی موقت — نتیجهٔ بعدی دوباره ثبت می‌شود */ });
+      /* v96: رتبهٔ رده فقط همین‌جا ثبت می‌شود؛ سکه/XP پیشرفتِ واقعی با دلتای اقتصادی
+         از watcher همگام‌سازی به دیتابیس سرور می‌رود — بدون دو-شمارش. */
+      apiClient.submitScore(game, result, score).catch(() => { /* قطعی موقت — نتیجهٔ بعدی دوباره ثبت می‌شود */ });
     },
-    [live, updateClub],
+    [live],
   );
   const markAllRead = useCallback(() => {
     setNotifs((list) => list.map((n) => ({ ...n, read: true })));
@@ -1135,6 +1218,9 @@ export function AppProvider({
     submitScore,
     login: (nm) => {
       if (nm) setName(nm);
+      /* v96: ورود وب/مهمان هم نشست سرور را آماده می‌کند — همگام‌سازی زنده (SSE + bootstrap +
+         دلتای اقتصادی) برای همهٔ حساب‌های واقعی روشن می‌شود، نه فقط تلگرام */
+      if (apiState.token) setSessionReady(true);
       setOverlay(null);
       setPrevScreen('home');
       setScreen('home');

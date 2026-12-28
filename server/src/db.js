@@ -45,6 +45,22 @@ let state = emptyState();
 let saveTimer = null;
 let dirty = false;
 
+/* ————— v96: شمارندهٔ بازنگری + شنونده‌های ثبت —————
+   هر تغییر دیتابیس rev را بالا می‌برد و به شنونده‌ها (SSE broadcaster)
+   اعلام می‌شود تا همهٔ کلاینت‌های متصل درجا هم‌گام شوند. */
+let rev = 1;
+const commitListeners = new Set();
+export function onCommit(cb) {
+  commitListeners.add(cb);
+  return () => commitListeners.delete(cb);
+}
+function emitCommit() {
+  rev += 1;
+  for (const cb of commitListeners) {
+    try { cb(rev); } catch { /* شنوندهٔ خراب همهٔ دیگران را نمی‌شکند */ }
+  }
+}
+
 function load() {
   try {
     fs.mkdirSync(CONFIG.dataDir, { recursive: true });
@@ -85,6 +101,7 @@ function writeNow() {
     } catch { /* پشتیبان اختیاری است */ }
     fs.renameSync(tmp, DB_FILE);
     dirty = false;
+    emitCommit();
   } catch (e) {
     console.error('[db] save failed:', e.message);
   }
@@ -103,6 +120,10 @@ export const db = {
   load,
   get state() {
     return state;
+  },
+  /** v96: شمارهٔ بازنگری فعلی دیتابیس — کلاینت با تغییرش درجا هم‌گام می‌شود */
+  get rev() {
+    return rev;
   },
   saveNow: writeNow,
   save: scheduleSave,

@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import { CONFIG, bootReport } from './config.js';
 import { validateInitData } from './telegram.js';
 import { signToken, verifyToken } from './tokens.js';
-import { db } from './db.js';
+import { db, onCommit } from './db.js';
 
 db.load();
 console.log(bootReport());
@@ -162,6 +162,40 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, live: true, version: CONFIG.version, time: now(), telegramAuth: Boolean(CONFIG.botToken) });
 });
 
+/* ═════════════════════════ v96: SSE — همگام‌سازی زوا ═════════════════════════
+   هر تغییر دیتابیس (کشیدن ادمین، تأیید رسید، پیام چت، خرید فروشگاه و …) بلافاصله
+   به همهٔ کلاینت‌های متصل push می‌شود تا درجا هم‌گام شوند — دیگر منتظر پولینگ نمی‌مانند.
+   EventSource هدر نمی‌پذیرد؛ توکن با ‎?t=‎ می‌آید و روی سرور کامل اعتبارسنجی می‌شود. */
+const sseClients = new Set();
+function sseBroadcast(text) {
+  for (const res of sseClients) {
+    try { res.write(text); } catch { sseClients.delete(res); }
+  }
+}
+onCommit((rev2) => sseBroadcast(`data: ${JSON.stringify({ t: 'sync', rev: rev2 })}\n\n`));
+
+app.get('/api/events', (req, res) => {
+  const payload = verifyToken(String(req.query.t || ''), CONFIG.sessionSecret);
+  if (!payload || !db.getUser(payload.uid)) return res.status(401).json({ error: 'unauthorized' });
+  if (sseClients.size >= 400) return res.status(503).json({ error: 'too-many-connections' });
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-store',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write(`retry: 3000\n\n`);
+  res.write(`data: ${JSON.stringify({ t: 'hello', version: CONFIG.version, rev: db.rev })}\n\n`);
+  sseClients.add(res);
+  const ping = setInterval(() => {
+    try { res.write(': ping\n\n'); } catch { /* بسته‌شده — پاک‌سازی زیر انجام می‌شود */ }
+  }, 25000);
+  req.on('close', () => {
+    clearInterval(ping);
+    sseClients.delete(res);
+  });
+});
+
 /* ═════════════════════════ auth ═════════════════════════ */
 /* ورود واقعی تلگرام — initData باید با BOT_TOKEN امضا شده و تازه باشد */
 app.post('/api/auth/telegram', (req, res) => {
@@ -234,11 +268,44 @@ app.get('/api/club/bootstrap', requireAuth, (req, res) => {
     buddies: buddyView(req.user.id),
     socialFollow: followView(req.user.id),
     serverAdminId: CONFIG.adminId,
+    /* v96: نسخهٔ سرور + شمارهٔ بازنگری — کلاینت با تغییر نسخه درجا ریلود می‌کند */
+    version: CONFIG.version,
+    rev: db.rev,
   });
 });
 
 app.get('/api/me', requireAuth, (req, res) => {
   res.json({ ok: true, me: publicMe(req.user) });
+});
+
+/* ═════════════════════════ v96: همگام‌سازی اقتصادی ═════════════════════════
+   دیتابیس واقعی بازیکنان: هر پیشرفت محلی (برد بازی، صندوق، خرید، XP …) به‌صورت
+   delta روی همین مسیر به دیتابیس دائمی سرور اعمال می‌شود تا حساب بازیکن روی همهٔ
+   دستگاه‌ها و در پنل مدیریت دقیقاً یکی باشد. مقادیر با سقف امن بسته می‌شوند و
+   مسیرهای مدیریتی (اهدای XP/گلد، تأیید رسید) همچنان فقط با ADMIN_ID باز می‌شوند. */
+app.post('/api/economy', requireAuth, (req, res) => {
+  if (rateLimited(`eco:${req.user.id}`, 900)) return res.status(429).json({ error: 'slow-down' });
+  const clamp = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
+  const dCoins = clamp(Number(req.body?.coins), -5000, 5000);
+  const dXp = clamp(Number(req.body?.xp), -400, 400);
+  const u = req.user;
+  if (dCoins !== 0) u.coins = Math.max(0, Math.round((u.coins + dCoins) * 100) / 100);
+  if (dXp !== 0) u.xp = Math.max(0, Math.round(u.xp + dXp));
+  /* آمار ردهٔ هر بازی — merge صادقانه: rating/best = بیشینه، شمارنده‌ها = جمع delta بسته‌شده */
+  if (req.body?.scores && typeof req.body.scores === 'object') {
+    for (const [game, patch] of Object.entries(req.body.scores)) {
+      if (!GAMES.has(game) || !patch || typeof patch !== 'object') continue;
+      const s = (u.scores[game] ||= { rating: 100, best: 0, wins: 0, losses: 0, plays: 0 });
+      const p = patch;
+      s.rating = Math.max(50, Math.min(3000, Math.max(s.rating, clamp(Number(p.rating), 50, 3000) || s.rating)));
+      s.best = Math.max(s.best, clamp(Number(p.best), 0, 1_000_000));
+      s.wins = Math.max(0, s.wins + clamp(Number(p.wins), 0, 20));
+      s.losses = Math.max(0, s.losses + clamp(Number(p.losses), 0, 20));
+      s.plays = Math.max(0, s.plays + clamp(Number(p.plays), 0, 20));
+    }
+  }
+  db.upsertUser(u);
+  res.json({ ok: true, me: publicMe(u), rev: db.rev });
 });
 
 /* ═════════════════════════ ticker (نوار پیام کادر) ═════════════════════════ */
@@ -511,18 +578,15 @@ app.post('/api/scores', requireAuth, (req, res) => {
     s.rating = Math.min(3000, (s.rating || 100) + 25);
     s.wins += 1;
     req.user.wins += 1;
-    req.user.coins = Math.round((req.user.coins + db.state.config.coinPerWin) * 100) / 100;
-    req.user.xp += 50;
   } else if (result === 'loss') {
     s.rating = Math.max(50, (s.rating || 100) - 15);
     s.losses += 1;
     req.user.losses += 1;
-    req.user.xp += 10;
   } else {
     s.rating = Math.min(3000, (s.rating || 100) + 8);
-    req.user.coins = Math.round((req.user.coins + db.state.config.coinPerDraw) * 100) / 100;
-    req.user.xp += 20;
   }
+  /* v96: سکه/XP دیگر این‌جا اعطا نمی‌شود — پیشرفت واقعی با دلتای اقتصادی
+     ‎POST /api/economy‎ (از خود کلاینت) به همین دیتابیس می‌رسد و دو-شمارش ریشه‌کن می‌شود */
   db.upsertUser(req.user);
   const rank = leaderboardFor(game, 100).findIndex((r) => r.id === req.user.id) + 1;
   res.json({ ok: true, me: publicMe(req.user), rank: rank > 0 ? rank : null });
@@ -848,7 +912,13 @@ app.get('/api/admin/export', requireAdmin, (_req, res) => {
 const distIndex = path.join(CONFIG.distDir, 'index.html');
 app.use(express.static(CONFIG.distDir, { index: false, maxAge: '1h' }));
 app.get(/^\/(?!api\/).*/, (_req, res) => {
-  if (fs.existsSync(distIndex)) return res.sendFile(distIndex);
+  if (fs.existsSync(distIndex)) {
+    /* v96: بیلد هرگز کش نمی‌شود — با هر انتشار، همهٔ کاربران نسخهٔ تازه را می‌گیرند
+       و «ریلود اتوماتیک درجا» بدون کشِ کهنه انجام می‌شود */
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('ETag', `"bombclub-${CONFIG.version}"`);
+    return res.sendFile(distIndex);
+  }
   res.status(503).send('BombClub build not found — run `npm run build` in workspace root.');
 });
 

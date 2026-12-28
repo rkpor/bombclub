@@ -314,22 +314,4 @@ export function logReward(e: RewardLogEntry): RewardLogEntry[] {
   return next;
 }
 
-/** Featured club leaderboard (برترین کاربران) — refreshed live in demo. */
-export interface TopPlayer {
-  name: string;
-  tag: string;
-  level: number;
-  coins: number;
-  color: string;
-  you?: boolean;
-}
-
-export const TOP_PLAYERS: TopPlayer[] = [
-  { name: "Parsa_Pro", tag: "الماسی", level: 17, coins: 342, color: "linear-gradient(160deg,#8a63ff,#3b1d8f)" },
-  { name: "RezaKing", tag: "الماسی", level: 14, coins: 129, color: "linear-gradient(160deg,#ff8a6b,#8c1d12)" },
-  { name: "Amir_77", tag: "VIP", level: 11, coins: 48.5, color: "linear-gradient(160deg,#ffd76b,#a86a10)" },
-  { name: "Sina_VIP", tag: "طلایی", level: 12, coins: 41.2, color: "linear-gradient(160deg,#f7dc94,#b07a1c)" },
-  { name: "Sara.Queen", tag: "طلایی", level: 9, coins: 21.8, color: "linear-gradient(160deg,#ff8fc2,#8c2051)" },
-  { name: "Mina.Club", tag: "نقره‌ای", level: 8, coins: 16.7, color: "linear-gradient(160deg,#dfe8f2,#7a8ca0)" },
-  { name: "Niloofar", tag: "نقره‌ای", level: 6, coins: 7200, color: "linear-gradient(160deg,#7ef2c2,#128552)" },
-];
+/* v96: فهرست ساختگی «برترین کاربران» حذف شد — لیدربُرد واقعی فقط از دیتابیس سرور (‎/api/leaderboard‎) می‌آید. */

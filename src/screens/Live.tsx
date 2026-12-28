@@ -379,9 +379,13 @@ export function LiveScreen() {
     };
     void pull();
     const id = window.setInterval(() => void pull(), 2000);
+    /* v96: push فوری SSE — پیام تازهٔ هر کاربر بلافاصله همه‌جا می‌رسد (نه با تیک بعدی) */
+    const onSync = () => { void pull(); };
+    window.addEventListener('bombclub-sync', onSync);
     return () => {
       stop = true;
       window.clearInterval(id);
+      window.removeEventListener('bombclub-sync', onSync);
     };
   }, [app.live]);
 
@@ -529,7 +533,7 @@ export function LiveScreen() {
       return true;
     }
     if (!target) {
-      app.showToast(t('بعد از دستور، نام بازیکن را بنویسید — مثال: /mute Amir_77', 'Write the player name after the command — e.g. /mute Amir_77'), 'error');
+      app.showToast(t('بعد از دستور، نام بازیکن را بنویسید — مثال: /mute آرش_۷۷', 'Write the player name after the command — e.g. /mute Arash_77'), 'error');
       return true;
     }
     /* v92: هدف فقط میان کاربران واقعی سرور و حاضران میزهای واقعی پیدا می‌شود — بدون هیچ نام دمو */
@@ -555,7 +559,7 @@ export function LiveScreen() {
       }
       const amount = parseInt(extra.split(/\s+/)[0] || '', 10);
       if (!isFinite(amount) || amount === 0) {
-        app.showToast(t('بعد از نام، عدد را بنویسید — مثال: /credit Amir_77 ۵', 'Write the number after the name — e.g. /credit Amir_77 5'), 'error');
+        app.showToast(t('بعد از نام، عدد را بنویسید — مثال: /credit آرش_۷۷ ۵', 'Write the number after the name — e.g. /credit Arash_77 5'), 'error');
         return true;
       }
       const reason = extra.split(/\s+/).slice(1).join(' ').trim() || t('تنظیم دستی مدیریت', 'Management adjustment');
@@ -814,7 +818,12 @@ export function LiveScreen() {
     } catch (err) {
       sfx.illegal();
       if (err instanceof ApiError && err.offline) {
+        /* v96: راهنمای واقعی داخل خود چت — علت «کاربران نمی‌توانند چت کنند» برطرف می‌شود */
+        pushMsg(activeRoom, sysMsg(t('ارسال نشد — اپ به سرور وصل نیست. اپ را روی نشانی سرور کلاب باز کنید تا چت آنلاین فعال شود.', 'Not sent — the app is not connected to the server. Open the app on the club server URL to enable online chat.')));
         app.showToast(t('ارسال نشد — سرور در دسترس نیست', 'Not sent — the server is unreachable'), 'error');
+      } else if (err instanceof ApiError && err.status === 401) {
+        pushMsg(activeRoom, sysMsg(t('برای چت باید وارد حساب شوید — از صفحهٔ ورود با تلگرام یا نام کاربری وارد شوید.', 'You must sign in to chat — sign in from the entry screen with Telegram or a username.')));
+        app.showToast(t('نشست منقضی شده — دوباره وارد شوید', 'Session expired — please sign in again'), 'error');
       } else if (err instanceof ApiError && err.status === 429) {
         app.showToast(t('کمی آرام‌تر… ارسال پیام‌ها با فاصلهٔ زمانی محدود می‌شود', 'Easy there… messages are rate-limited'), 'error');
       } else if (err instanceof ApiError && err.status === 403) {
