@@ -4914,7 +4914,10 @@ export function AdminPanel({
             </ACard>
 
             <ACard icon={Zap} title="بازی سریع — قواعد صف، طول مسابقه و بازی‌های مجاز" tone="violet">
-              <AForm label={`انتظار برای پر شدن صف با بازیکن واقعی — ${admin.settings.quickBotFillSec} ثانیه`}>
+              <div className="mb-2 rounded-xl bg-emerald-500/12 px-3 py-2 text-[11.5px] leading-relaxed text-emerald-200 ring-1 ring-emerald-400/35">
+                v94 — میزهای بازی سریع کارتی (حکم، شلم، اسپیک، نرد) فقط با بازیکن واقعی شروع می‌شوند و تایمر ربات ندارند؛ اگر حریف پیدا نشود، جستجوی بازیکن خودکار تلاش مجدد می‌کند.
+              </div>
+              <AForm label={`انتظار جستجوی حریف در پل فوتبال انگشتی — ${admin.settings.quickBotFillSec} ثانیه`}>
                 <AInput inputMode="numeric" dir="ltr" value={admin.settings.quickBotFillSec} onChange={(e) => updateSetting("quickBotFillSec", Math.min(120, Math.max(5, numInput(e.target.value))))} />
               </AForm>
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -4933,7 +4936,7 @@ export function AdminPanel({
                 ))}
               </div>
               <div className="mt-2 text-[11px] leading-relaxed text-white/45">
-                بعد از این مدت، اگر صف با بازیکن واقعی پر نشده باشد ربات‌ها صندلی‌های خالی را پر می‌کنند — روی جستجوی زندهٔ فوتبال انگشتی هم همین لحظه اعمال می‌شود. بازهٔ مجاز ۵ تا ۱۲۰ ثانیه.
+                فقط روی جستجوی زندهٔ پل «فوتبال انگشتی» اعمال می‌شود: بعد از این مدت اگر حریف واقعی نیاید، ربات بمب زمین را پر می‌کند تا مسابقه بماند. بازی‌های کارتی از این قاعده پیروی نمی‌کنند و هیچ‌وقت ربات نمی‌گیرند. بازهٔ مجاز ۵ تا ۱۲۰ ثانیه.
               </div>
 
               <div className="mt-4 mb-1.5 text-[12px] font-bold text-white/70">طول مسابقهٔ سریع بازی‌های کارتی</div>

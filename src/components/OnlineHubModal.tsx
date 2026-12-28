@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { GAME_MODES, GameMode, MODE_MAP, MODE_EN } from "../game/modes";
 import { useLang } from "../lib/i18n";
 import { AVATARS } from "../lib/data";
+import { ChatMessage } from "../game/chat";
 import {
   FailReason,
   Friend,
@@ -47,11 +48,63 @@ const handsLabel = (room: NetRoom, t: (fa: string, en: string) => string) =>
     ? t(`مسابقهٔ ${room.hands} دسته`, `${room.hands}-hand match`)
     : room.game === "backgammon" ? t("تک‌بازی", "Single game") : t("مسابقهٔ کامل", "Full match");
 
+/* ————— v94: چت اتاق انتظار — کاربران قبل از شروع مسابقه راحت با هم حرف می‌زنند ————— */
+function HubChat({ messages, onSend }: { messages: ChatMessage[]; onSend: (text: string) => void }) {
+  const { t } = useLang();
+  const [draft, setDraft] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [messages.length]);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const clean = draft.trim();
+    if (!clean) return;
+    onSend(clean);
+    setDraft("");
+  };
+  return (
+    <div className="hub-chat" data-testid="hub-chat">
+      <div className="hub-chat-head">💬 {t("چت میز — با بازیکن واقعی حرف بزنید", "Table chat — talk to the real player")}</div>
+      <div className="hub-chat-list" ref={listRef}>
+        {messages.length === 0 ? (
+          <div className="hub-chat-sys">{t("از این‌جا قبل از شروع مسابقه با حریف واقعی صحبت کنید — پیام بلافاصله می‌رسد.", "Talk with your real opponent here before the match starts — messages arrive instantly.")}</div>
+        ) : (
+          messages.map((m) =>
+            m.seat === "system" ? (
+              <div key={m.id} className="hub-chat-sys">{m.text}</div>
+            ) : (
+              <div key={m.id} className={`hub-chat-msg ${m.seat === 0 ? "mine" : ""}`}>
+                {m.seat !== 0 && <span className="hc-sender">{m.sender}</span>}
+                <span className="hc-bubble">{m.text}</span>
+              </div>
+            )
+          )
+        )}
+      </div>
+      <form className="hub-chat-form" onSubmit={submit}>
+        <input
+          className="hub-chat-input"
+          value={draft}
+          maxLength={160}
+          placeholder={t("پیامی بنویسید…", "Write a message…")}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <button type="submit" className={`hub-chat-send ${draft.trim() ? "ready" : ""}`} aria-label={t("ارسال", "Send")}>{I.send}</button>
+      </form>
+    </div>
+  );
+}
+
 export function OnlineHubModal(props: {
   tab: HubTab;
   setTab: (t: HubTab) => void;
   state: NetState;
   queue: QueueView | null;
+  /** v94: پیام‌های چت اتاق انتظار — از لحظهٔ باز شدن میز مشترک است */
+  chatMessages: ChatMessage[];
+  /** v94: ارسال پیام در چت اتاق انتظار */
+  onHubChat: (text: string) => void;
   name: string;
   uid: string;
   friends: Friend[];
@@ -74,7 +127,7 @@ export function OnlineHubModal(props: {
   onInviteFriend: (f: Friend, cfg: HostConfig) => void;
 }) {
   const {
-    tab, setTab, state, queue, name, uid, friends, presenceOn, dropKind, autoJoinCode, pendingAddId,
+    tab, setTab, state, queue, chatMessages, onHubChat, name, uid, friends, presenceOn, dropKind, autoJoinCode, pendingAddId,
     friendStatus, inviteStatus, onClose, onQuick, onQuickCancel, onCancelTable, onJoin, onConfirmJoin,
     onDeclineJoin, onBackToHub, onAddFriend, onRemoveFriend, onInviteFriend,
   } = props;
@@ -173,8 +226,6 @@ export function OnlineHubModal(props: {
   /* v53 فیکس تایمر گیرکردهٔ ۰s — در نمای میز از زمان ساخت میز شمرده می‌شود */
   const roomSecs = room?.openedAt ? Math.max(0, Math.round((Date.now() - room.openedAt) / 1000)) : 0;
   const elapsedSecs = queue && queue.since ? waitingSecs : roomSecs;
-  /* v53: شمارش معکوس تا نشستن ربات‌ها در میزهای بازی سریع */
-  const fillRemaining = room?.openedAt && room.fillAfterMs ? Math.max(0, Math.ceil((room.openedAt + room.fillAfterMs - Date.now()) / 1000)) : null;
   void tick;
 
   const tabs = (
@@ -266,16 +317,15 @@ export function OnlineHubModal(props: {
             </div>
             <div className="online-status">
               <span className="think"><i /><i /><i /></span>
-              <span>{state.status === "signaling" ? t("در حال ثبت میز…", "Registering the table…") : state.confirmed >= expectedGuests && expectedGuests > 0 ? t("شروع بازی…", "Starting the game…") : room?.source === "quick" ? t("در انتظار بازیکن‌های صف…", "Waiting for queue players…") : t("کد یا لینک را برای دوستتان بفرستید…", "Send the code or link to your friend…")}</span>
+              <span>{state.status === "signaling" ? t("در حال ثبت میز…", "Registering the table…") : state.confirmed >= expectedGuests && expectedGuests > 0 ? t("شروع بازی…", "Starting the game…") : room?.source === "quick" ? t("در انتظار بازیکن واقعی…", "Waiting for a real player…") : t("کد یا لینک را برای دوستتان بفرستید…", "Send the code or link to your friend…")}</span>
               {room?.source === "quick" && <small dir="ltr">{elapsedSecs}s</small>}
             </div>
-            {room?.source === "quick" && fillRemaining !== null && (
+            {room?.source === "quick" && (
               <div className="admin-hint" style={{ marginTop: 6, textAlign: "center", fontSize: 12 }}>
-                {fillRemaining > 0
-                  ? t(`اگر تا ${fillRemaining} ثانیه حریف واقعی نیاید، ربات‌های بمب صندلی‌های خالی را پر می‌کنند`, `If no real opponent arrives within ${fillRemaining}s, Bomb bots take the empty seats`)
-                  : t("ربات‌های بمب در حال نشستن پای میز هستند…", "Bomb bots are taking their seats…")}
+                {t("میز فقط با بازیکن واقعی شروع می‌شود — ربات جایی ندارد؛ تا رسیدن حریف صبر کنید یا لغو بزنید.", "The table starts with a real player only — no bots; wait for your opponent or cancel.")}
               </div>
             )}
+            <HubChat messages={chatMessages} onSend={onHubChat} />
             <div className="btn-row" style={{ marginTop: 10 }}><button type="button" className="btn ghost" onClick={onCancelTable}>{t("لغو میز", "Cancel table")}</button></div>
           </>
         )}
@@ -290,7 +340,7 @@ export function OnlineHubModal(props: {
               <span>{queue.state === "connecting" ? t("ورود به صف…", "Joining the queue…") : queue.state === "failed" ? reasonText(queue.reason, t) : t(`در جستجوی بازیکن… ${queue.count}/${queue.size} نفر در صف`, `Searching for players… ${queue.count}/${queue.size} in queue`)}</span>
               {queue.state === "waiting" && <small dir="ltr">{waitingSecs}s</small>}
             </div>
-            {queue.state === "waiting" && <div className="admin-hint" style={{ textAlign: "center" }}>{t("بازیکن‌ها به ترتیب ورود و به‌صورت تصادفی با هم جفت می‌شوند. اگر بعد از 25 ثانیه نفر کافی نبود، ربات‌ها صندلی‌های خالی را پر می‌کنند.", "Players are paired in join order, randomly. If there aren't enough after 25 seconds, bots fill the empty seats.")}</div>}
+            {queue.state === "waiting" && <div className="admin-hint" style={{ textAlign: "center" }}>{t("جستجو تا پیدا شدن بازیکن واقعی ادامه دارد — اگر ارتباط قطع شود خودکار دوباره تلاش می‌شود.", "The search keeps going until a real player joins — if the link drops it retries automatically.")}</div>}
             <div className="btn-row" style={{ marginTop: 12 }}>
               <button type="button" className="btn ghost" onClick={onQuickCancel}>{queue.state === "failed" ? t("بستن", "Close") : t("لغو جستجو", "Cancel search")}</button>
               {queue.state === "failed" && <button type="button" className="btn" onClick={() => onQuick(queue.game, queue.size as 2 | 4)}>{t("تلاش دوباره", "Try again")}</button>}
@@ -304,6 +354,7 @@ export function OnlineHubModal(props: {
             <div className="online-ico">{I.globe}</div>
             <h2 className="display-title" style={{ fontSize: 26, margin: "6px 0 2px" }}>{t("در حال اتصال…", "Connecting…")}</h2>
             <div className="online-status"><span className="think"><i /><i /><i /></span><span>{t("میز", "Table")} <bdi dir="ltr">{state.room?.code || code}</bdi></span></div>
+            <HubChat messages={chatMessages} onSend={onHubChat} />
             <div className="btn-row" style={{ marginTop: 12 }}><button type="button" className="btn ghost" onClick={onCancelTable}>{t("لغو", "Cancel")}</button></div>
           </>
         )}
@@ -321,6 +372,7 @@ export function OnlineHubModal(props: {
               <div><small>{t("پاداش برد", "Win reward")}</small><b dir="ltr" className="pos">{room.game === "backgammon" ? t("500 بمب گلد", "500 BombGold") : t("450 بمب گلد", "450 BombGold")}</b></div>
             </div>
             {room.game !== "backgammon" && <div className="admin-hint" style={{ textAlign: "center" }}>{room.humans === 4 ? t("میز 4 نفره — شما یکی از 4 بازیکن هستید.", "A 4-player table — you are one of the four.") : t(`نقش شما: ${room.role === "partner" ? "یار میزبان (هم‌تیمی)" : "حریف میزبان"}`, `Your role: ${room.role === "partner" ? "the host's partner (same team)" : "opponent of the host"}`)}</div>}
+            <HubChat messages={chatMessages} onSend={onHubChat} />
             <div className="btn-row" style={{ marginTop: 12 }}>
               <button type="button" className="btn" onClick={onConfirmJoin}>{I.check} {t("ورود به میز", "Join the table")}</button>
               <button type="button" className="btn ghost" onClick={onDeclineJoin}>{t("انصراف", "Decline")}</button>
@@ -333,6 +385,7 @@ export function OnlineHubModal(props: {
             <div className="online-ico">{I.play}</div>
             <h2 className="display-title" style={{ fontSize: 26, margin: "6px 0 2px" }}>{t("در حال شروع…", "Starting…")}</h2>
             <div className="online-status"><span className="think"><i /><i /><i /></span><span>{t("میزبان بازی را شروع می‌کند", "The host is starting the game")}</span></div>
+            <HubChat messages={chatMessages} onSend={onHubChat} />
           </>
         )}
 

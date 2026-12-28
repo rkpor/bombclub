@@ -554,7 +554,7 @@ function Footer() {
         <span className="text-[12px]">{t('بازی مسئولانه', 'Play responsibly')}</span>
       </div>
       <div className="footer-ver-chip rounded-full bg-white/[.05] px-3.5 py-1.5 text-[11px] font-bold text-white/45 ring-1 ring-white/10">
-        {t('نسخهٔ ۹۳ · دوستی و دنبال‌کردن واقعی، آمار واقعی، ادمین فقط مالک 💣', 'v93 · real friends & follows, real stats, owner-only admin 💣')}
+        {t('نسخهٔ ۹۴ · بازی آنلاین واقعی — بدون ربات، چت اتاق انتظار، رفرش سریع 💣', 'v94 · truly online play — no bots, waiting-room chat, faster refresh 💣')}
       </div>
       <div className="text-[11px] text-white/25">© 2026 BombClub</div>
     </div>

@@ -3386,6 +3386,45 @@ button { font-family: inherit; }
 .online-status small { font-family: var(--font-display); color: var(--gold-bright); }
 .quick-btn { background: linear-gradient(180deg, #4ad994 0%, #1d8a4e 60%, #116236 100%) !important; color: #04200f !important; border-color: #0e4a29 !important; }
 
+/* ————— v94: چت اتاق انتظار در هاب آنلاین — کاربران قبل از شروع مسابقه حرف می‌زنند ————— */
+.hub-chat {
+  margin-top: 10px; border-radius: 14px; overflow: hidden;
+  background: rgba(12,10,28,.62); border: 1px solid rgba(139,92,246,.32);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+}
+.hub-chat-head {
+  padding: 7px 12px; font-size: 11.5px; font-weight: 800; color: rgba(233,230,255,.85);
+  background: linear-gradient(90deg, rgba(139,92,246,.22), rgba(59,130,246,.16));
+  border-bottom: 1px solid rgba(139,92,246,.28); text-align: center;
+}
+.hub-chat-list { max-height: 148px; min-height: 64px; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.hub-chat-sys { font-size: 11px; line-height: 1.7; color: rgba(255,255,255,.5); text-align: center; }
+.hub-chat-msg { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 92%; }
+.hub-chat-msg.mine { align-items: flex-end; margin-inline-start: auto; }
+.hub-chat-msg .hc-sender { font-size: 10px; font-weight: 700; color: #9fd7ff; padding-inline-start: 4px; }
+.hub-chat-msg .hc-bubble {
+  max-width: 100%; padding: 6px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1.6;
+  background: rgba(255,255,255,.09); color: #eef0ff; word-break: break-word;
+  border: 1px solid rgba(255,255,255,.08);
+}
+.hub-chat-msg.mine .hc-bubble {
+  background: linear-gradient(135deg, #6d5cff, #8a5cff); color: #fff;
+  border-color: rgba(255,255,255,.18); box-shadow: 0 4px 12px -6px rgba(109,92,255,.8);
+}
+.hub-chat-form { display: flex; gap: 8px; padding: 8px 10px; border-top: 1px solid rgba(139,92,246,.24); background: rgba(0,0,0,.25); }
+.hub-chat-input {
+  flex: 1; min-width: 0; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12);
+  border-radius: 10px; padding: 8px 12px; font-size: 13px; color: #fff; outline: none; font-family: inherit;
+}
+.hub-chat-input:focus { border-color: rgba(139,92,246,.55); background: rgba(255,255,255,.1); }
+.hub-chat-send {
+  width: 38px; border-radius: 10px; border: 1px solid rgba(139,92,246,.4);
+  display: grid; place-items: center; color: rgba(255,255,255,.6);
+  background: rgba(139,92,246,.15); transition: all .18s ease;
+}
+.hub-chat-send.ready { background: linear-gradient(135deg, #6d5cff, #8a5cff); color: #fff; box-shadow: 0 4px 12px -5px rgba(109,92,255,.9); }
+.hub-chat-send:active { transform: scale(.94); }
+
 /* friends */
 .my-id {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;

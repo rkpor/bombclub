@@ -531,22 +531,10 @@ export class OnlineController {
     catch { this.patch({ phase: "setup" }); throw new Error("host-failed"); }
     const room: NetRoom = { ...cfg, code, hostName: this.deps.hostName, openedAt: Date.now() };
     this.patch({ room });
-    /* v53 فیکس «مشکل در اجرای بازی»: در میزهای بازی سریع، اگر حریف واقعی در بازهٔ مجاز نیاید
-       ربات‌های بمب صندلی‌های خالی را پر می‌کنند تا مسابقه همیشه شروع شود — همان قولی که رابط کاربری می‌دهد */
-    if (cfg.source === "quick") {
-      const wait = Math.min(Math.max(cfg.fillAfterMs ?? quickFillMs(), 4000), 150000);
-      this.fillTimer = window.setTimeout(() => {
-        this.fillTimer = null;
-        const st = this.state;
-        if (st.role !== "host" || st.phase !== "hosting" || !st.room || st.started) return;
-        this.deps.onSystem(
-          st.room.humans - 1 > 0
-            ? "حریف واقعی در زمان مقرر پیدا نشد — ربات‌های بمب صندلی‌های خالی را پر کردند و مسابقه شروع شد"
-            : "ربات‌های بمب به میز آمدند — مسابقه شروع شد"
-        );
-        this.checkStart(true);
-      }, wait);
-    }
+    /* v94 فیکس گزارش کاربر («بعد از ۲۵ ثانیه میره رو مود افلاین»): میزهای بازی سریع دیگر هرگز
+       با ربات شروع نمی‌شوند — میز تا وقتی بازیکن واقعی به صف نیامده باز می‌ماند و فقط با
+       انسان‌های واقعی وصل‌شده شروع می‌شود؛ بستن میز فقط با دست خودِ میزبان است. */
+    void cfg.fillAfterMs;
     return code;
   }
 
@@ -647,8 +635,15 @@ export class OnlineController {
 
   /* ——— both ——— */
 
+  /** v94: چت از لحظهٔ ساخته‌شدن میز تا پایان مسابقه باز است — کاربران در اتاق انتظار هم حرف می‌زنند */
   sendChat(text: string) {
-    if (this.isLive) this.peer.send({ t: "chat", text });
+    if (this.peer.isOpen()) this.peer.send({ t: "chat", text });
+  }
+
+  /** آیا این نشست آنلاین فعّال است (اتاق انتظار یا مسابقهٔ زنده)؟ */
+  get isSessionOpen(): boolean {
+    const ph = this.state.phase;
+    return ph === "hosting" || ph === "joining" || ph === "review" || ph === "starting" || ph === "live";
   }
 
   /** Guest → host action (the host validates it). */
@@ -685,7 +680,9 @@ export class OnlineController {
     const st = this.state;
 
     if (m.t === "chat") {
-      if (st.phase === "live") this.deps.onPeerChat(m.text, st.role === "host" ? (this.guests.get(key)?.name || "دوست شما") : st.room?.hostName || "میزبان");
+      /* v94: پیام چت در اتاق انتظار هم زنده است — فقط نشست‌های واقعاً باز */
+      if (st.phase === "live" || st.phase === "hosting" || st.phase === "joining" || st.phase === "review" || st.phase === "starting")
+        this.deps.onPeerChat(m.text, st.role === "host" ? (this.guests.get(key)?.name || "دوست شما") : st.room?.hostName || "میزبان");
       return;
     }
 
@@ -828,7 +825,8 @@ type QMsg =
   | { t: "ping" } | { t: "pong" };
 
 const FILL_AFTER_MS_DEFAULT = 25000;
-/** ثانیه‌های انتظار قبل از نشستن ربات‌ها — مدیر از پنل تنظیم می‌کند (v33) */
+/** ثانیه‌های انتظار قبل از نشستن ربات‌ها — فقط برای پل فوتبال انگشتی استفاده می‌شود؛
+ *  v94: میزهای بازی سریع کارتی دیگر هرگز با ربات پر نمی‌شوند (فقط بازیکنان واقعی). */
 let FILL_AFTER_MS = FILL_AFTER_MS_DEFAULT;
 export function setQuickFillMs(ms: number) {
   if (Number.isFinite(ms) && ms >= 5000 && ms <= 120000) FILL_AFTER_MS = Math.round(ms);
@@ -887,7 +885,7 @@ export class MatchQueue {
     this.emit({ state: "connecting" });
     const qid = queueId(game, size);
     let peer: Peer;
-    try { peer = new Peer(qid, { debug: 0 }); } catch { this.emit({ state: "failed", reason: "network" }); return; }
+    try { peer = new Peer(qid, { debug: 0 }); } catch { this.failAsClient(game, size, "network"); return; }
     this.peer = peer;
     let settled = false;
     const timer = window.setTimeout(() => { if (!settled) { settled = true; this.failAsClient(game, size, "timeout"); } }, 12000);
@@ -908,14 +906,13 @@ export class MatchQueue {
     });
   }
 
-  private failAsClient(game: GameMode, size: 2 | 4, reason: FailReason) {
+  private failAsClient(game: GameMode, size: 2 | 4, _reason: FailReason) {
     if (this.cancelled) return;
-    if (reason !== "network" && this.retries < 3) {
-      this.retries++;
-      this.timers.push(window.setTimeout(() => this.attempt(game, size), 1500));
-      return;
-    }
-    this.emit({ state: "failed", reason });
+    /* v94 فیکس «اگ پیدا نشد تلاش مجدد»: جستجو خودکار دوباره تلاش می‌کند تا وقتی بازیکن واقعی
+       پیدا شود یا کاربر خودش لغو کند — صفحهٔ مردهٔ «failed» دیگر وجود ندارد.
+       v94 سرعت: فاصلهٔ تلاش مجدد ~۱ ثانیه زودتر از قبل است تا کاربران زودتر به هم می‌رسند. */
+    this.retries++;
+    this.timers.push(window.setTimeout(() => this.attempt(game, size), 700));
   }
 
   private becomeHost(game: GameMode, size: 2 | 4) {
@@ -979,12 +976,9 @@ export class MatchQueue {
         try { w.conn.send({ t: "ping" } as QMsg); } catch { /* noop */ }
         if (now - w.last > 9000) { try { w.conn.close(); } catch { /* noop */ } this.waiting = this.waiting.filter((x) => x !== w); }
       }
-      if (this.waiting.length && now - this.joinedAt >= FILL_AFTER_MS) {
-        // not enough people showed up → start with who is here, bots take the empty seats
-        group(Math.max(1, Math.min(size, this.waiting.length)));
-        this.joinedAt = now;
-      }
-    }, 2000));
+      /* v94: فقط وقتی صف به اندازهٔ کافی پر شد گروه ساخته می‌شود — هیچ‌وقت با تعداد ناقص و ربات شروع نمی‌شود */
+      if (this.waiting.length >= size) group(size);
+    }, 1500));
   }
 
   private connectAsClient(game: GameMode, size: 2 | 4) {
@@ -1023,7 +1017,8 @@ export class MatchQueue {
         } else if (m.t === "q-lost") {
           settled = true;
           try { peer.destroy(); } catch { /* noop */ }
-          if (!this.cancelled && this.retries < 4) { this.retries++; this.timers.push(window.setTimeout(() => this.attempt(game, size), 1200)); }
+          /* v94: تلاش مجدد خودکار و بی‌نهایت — تا وقتی کاربر لغو نکرده */
+          if (!this.cancelled) { this.retries++; this.timers.push(window.setTimeout(() => this.attempt(game, size), 500)); }
         }
       });
       c.on("close", () => {
@@ -1031,7 +1026,8 @@ export class MatchQueue {
         settled = true;
         window.clearTimeout(timer);
         try { peer.destroy(); } catch { /* noop */ }
-        if (!this.cancelled && this.retries < 4) { this.retries++; this.timers.push(window.setTimeout(() => this.attempt(game, size), 1200)); }
+        /* v94: تلاش مجدد خودکار و بی‌نهایت — تا وقتی کاربر لغو نکرده */
+        if (!this.cancelled) { this.retries++; this.timers.push(window.setTimeout(() => this.attempt(game, size), 500)); }
       });
     });
     peer.on("error", (err: Error & { type?: string }) => {

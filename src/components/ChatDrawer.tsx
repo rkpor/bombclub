@@ -70,7 +70,7 @@ export function ChatDrawer({
         <div className="chat-head">
           <div className="chat-title-wrap">
             <span className="chat-title">{t("چت میز", "Table chat")}</span>
-            {isOnlineDemo && <span className="online-pill">{t("آنلاین دمو", "Online demo")}</span>}
+            {isOnlineDemo && <span className="online-pill">{t("آنلاین · زنده", "Live · online")}</span>}
           </div>
           <div className="chat-head-btns">
             <button

@@ -598,7 +598,7 @@ export function PausePanel({
     <div className="overlay pause-dim" style={{ zIndex: 85 }}>
       <div className="panel" style={{ maxWidth: 380 }}>
         <div className="overline-fa">
-          BombClub · {t(MODE_MAP[mode].title, MODE_EN[mode].title)} {isOnline ? t("· آنلاین دمو", "· online demo") : ""}
+          BombClub · {t(MODE_MAP[mode].title, MODE_EN[mode].title)} {isOnline ? t("· مسابقهٔ آنلاین", "· online match") : ""}
         </div>
         <h2 className="display-title" style={{ fontSize: "clamp(28px,7vw,40px)", margin: "4px 0" }}>{t("توقف بازی", "Game paused")}</h2>
         <div className="ornament">✦</div>

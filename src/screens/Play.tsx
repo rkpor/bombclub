@@ -55,7 +55,7 @@ import PaintballGame, { type PbMatchResult } from "@/components/PaintballGame"; 
 import {
   OnlineController, OnlineDeps, NetState, NetRoom, NetPlayer, humansInView,
   MatchQueue, Presence, QueueView, QueueMatch, Friend,
-  loadUid, parseFragment, clearFragment, quickFillMs, type GuestAv,
+  loadUid, parseFragment, clearFragment, type GuestAv,
 } from "@/game/online";
 import {
   botTrickle,
@@ -936,13 +936,28 @@ export default function PlayScreen() {
         { id, seat: 0, sender, text: outText, ts: Date.now(), isReaction },
       ]);
       showBubble(0, outText);
-      if (netRef.current?.phase === "live") onlineRef.current?.sendChat(outText);
-      if (!chatMutedRef.current && Math.random() < 0.72) {
+      /* v94 فیکس «پیام برایه طرف مقابل نمیره»: پیام در اتاق انتظار هم به حاضران واقعی می‌رسد */
+      const onlineSession = !!netRef.current && netRef.current.phase !== "setup" && netRef.current.phase !== "dropped";
+      if (onlineSession) onlineRef.current?.sendChat(outText);
+      /* v94: پاسخ ربات فقط در بازی آفلاین — روی میز آنلاین هیچ پیام ساختگی‌ای جواب نمی‌دهد */
+      if (!onlineSession && !chatMutedRef.current && Math.random() < 0.72) {
         window.setTimeout(() => triggerBotChat("userReply"), 900 + Math.random() * 900);
       }
     },
     [showBubble, triggerBotChat, pushSystemChat, updateAdmin, muteLocalPlayerRow]
   );
+
+  /* ————— v94: چت اتاق انتظار — از لحظهٔ باز شدن میز تا شروع مسابقه به حاضران واقعی می‌رسد ————— */
+  const sendHubChat = useCallback((text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    sfx.click();
+    const st = adminRef.current.settings;
+    const outText = st.chatFilter && findProfanity(clean).length > 0 ? maskProfanity(clean) : clean;
+    const sender = nameRef.current.trim() || tRef.current("شما", "You");
+    setChatMessages((list) => [...list.slice(-39), { id: ++msgId.current, seat: 0, sender, text: outText, ts: Date.now() }]);
+    if (netRef.current && netRef.current.phase !== "setup" && netRef.current.phase !== "dropped") onlineRef.current?.sendChat(outText);
+  }, []);
 
   const toggleChatMute = useCallback(() => {
     sfx.click();
@@ -1399,10 +1414,13 @@ export default function PlayScreen() {
     return () => { active = false; gyro.current.on = false; window.removeEventListener("deviceorientation", onOrient, true); };
   }, [gyroOn]);
 
-  /* auto-pause on hidden tab */
+  /* auto-pause on hidden tab — v94: در نشست آنلاین هرگز توقف نمی‌شود؛ توقف میزبان کل میز را خفه می‌کرد
+     (گزارش کاربر: «بازی خیلی دیر رفرش میشه») */
   useEffect(() => {
     const onHide = () => {
       if (!document.hidden) return;
+      const nst = netRef.current;
+      if (nst && (nst.phase === "live" || nst.phase === "hosting" || nst.phase === "starting" || nst.phase === "joining")) return;
       if (modeRef.current === "backgammon") {
         const bs = bgsnapRef.current;
         if (!bs.paused && bs.phase !== "menu" && bs.phase !== "matchOver") {
@@ -2109,8 +2127,8 @@ export default function PlayScreen() {
     if (!healthGate()) return;
     sfx.unlock();
     onlineRef.current?.join(code, nameRef.current.trim() || t("بازیکن", "Player")).catch(() => {
-      // the host may still be registering a freshly created room → one retry
-      if (attempt < 1) window.setTimeout(() => { if (netRef.current?.phase === "setup") joinOnline(code, attempt + 1); }, 2200);
+      // the host may still be registering a freshly created room → quick retries (v94: ~1s sooner, one extra try)
+      if (attempt < 2) window.setTimeout(() => { if (netRef.current?.phase === "setup") joinOnline(code, attempt + 1); }, 1200);
     });
   };
   const onQueueMatch = (m: QueueMatch) => {
@@ -2122,12 +2140,12 @@ export default function PlayScreen() {
       /* v33: طول مسابقهٔ سریع از پنل مدیریت (۰ = مسابقهٔ کامل؛ نرد همیشه تک‌بازی) */
       const st = adminRef.current.settings;
       const qh = st.quickHands === 0 || st.quickHands === 3 || st.quickHands === 5 ? st.quickHands : (QUICK_HANDS[m.game] ?? 3);
-      /* v53 فیکس قفل‌شدن میز سریع: بقیهٔ سهم انتظار صف به میز منتقل می‌شود تا کل انتظار از ۲ برابر فراتر نرود */
-      const waited = Math.max(0, Math.round(m.waitedMs ?? 0));
-      const fillAfterMs = Math.min(Math.max(quickFillMs() - waited, 4000), quickFillMs());
-      online.host({ game: m.game, hands: m.game === "backgammon" ? 0 : qh, role: "opponent", humans: m.size, auto: true, source: "quick", code: m.code, fillAfterMs, tableTheme: clubRef.current.theme }).catch(() => setOnlineOpen(false));
+      /* v94 فیکس «بعد از ۲۵ ثانیه میره رو مود افلاین»: میز سریع دیگر تایمر ربات ندارد —
+         فقط بازیکن واقعیِ وصل‌شده مسابقه را شروع می‌کند و انتظار تا آن لحظه ادامه دارد. */
+      online.host({ game: m.game, hands: m.game === "backgammon" ? 0 : qh, role: "opponent", humans: m.size, auto: true, source: "quick", code: m.code, tableTheme: clubRef.current.theme }).catch(() => setOnlineOpen(false));
     } else {
-      window.setTimeout(() => joinOnline(m.code), 1500);
+      /* v94: ورود مهمان ~۱ ثانیه زودتر — کاربران راحت‌تر و زودتر به هم می‌رسند */
+      window.setTimeout(() => joinOnline(m.code), 500);
     }
   };
   const startQuick = (game: GameMode, size: 2 | 4) => {
@@ -2167,11 +2185,8 @@ export default function PlayScreen() {
     setInviteStatus((m) => ({ ...m, [f.id]: r === "accepted" ? tRef.current("قبول کرد ✓", "Accepted ✓") : r === "declined" ? tRef.current("رد کرد", "Declined") : r === "offline" ? tRef.current("آفلاین است", "Offline") : tRef.current("پاسخ نداد", "No answer") }));
   };
 
-  useEffect(() => {
-    const c = new OnlineController(hokm, bg, proxyDeps(() => netDeps.current));
-    onlineRef.current = c;
-    return () => { c.disposeAll(); onlineRef.current = null; };
-  }, [hokm, bg]);
+  /* v94 فیکس: کنترلر آنلاین فقط یک‌بار ساخته می‌شود — نسخهٔ دومِ تکراری که زیر موتور بازی
+     اشتراک دوگانه می‌ساخت حذف شد (بخشی از «دیباگ کامل قسمت آنلاین») */
 
   /* ————— derived render helpers ————— */
   const handN = snap.playerHand.length;
@@ -2860,6 +2875,8 @@ export default function PlayScreen() {
           setTab={setHubTab}
           state={net}
           queue={queue}
+          chatMessages={chatMessages}
+          onHubChat={sendHubChat}
           name={name}
           uid={uid}
           friends={friends}

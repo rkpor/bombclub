@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, Bot, Check, Crown, Eye, Gamepad2, Heart, Lock, Megaphone, MessageCircle, Mic, Pin, Plus, Search, Send, Share2, Shield, Square, Swords, Timer, Trophy, UserPlus, Users, WifiOff, X, Zap } from 'lucide-react';
 import { useApp } from '@/lib/store';
@@ -141,7 +141,9 @@ export function LiveScreen() {
   useTuneVersion(); /* v81: تغییر استودیو به‌روزرسانی، چت را زنده به‌روز می‌کند */
   const app = useApp();
   const [prefs] = usePrefs(); /* v52: حریم خصوصی — نقطهٔ آنلاین دوستان با تنظیم کاربر */
-  const { back } = app;
+  /* v94 فیکس گزارش کاربر («تو چت رومم دکمه برگشت میزنم میزنه برگشت به حکم»): دکمهٔ برگشت
+     باشگاه آنلاین همیشه به خانهٔ کلاب می‌رود — دیگر هرگز وسط بازی حکم باز نمی‌شود */
+  const backHome = useCallback(() => app.navigate('home'), [app]);
   const { t, num, digits, lang } = useLang();
   const { framed } = useShell();
   /* ————— v42: پیام‌ها به‌تفکیک چت‌روم — اتاق اصلی + چت‌روم‌های ساختهٔ ادمین —————
@@ -337,7 +339,8 @@ export function LiveScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app.dmIntent]);
 
-  /* ————— v92: چت واقعی سرور — هر ۴ ثانیه پیام‌های تازهٔ اتاق فعال واکشی می‌شود —————
+  /* ————— v94: چت واقعی سرور — هر ۲ ثانیه پیام‌های تازهٔ اتاق فعال واکشی می‌شود
+     (گزارش کاربر: «بازی خیلی دیر رفرش میشه» + «ک کاربران راحت باهم حرف بزنن») —————
      هیچ پیام ساختگی‌ای ساخته نمی‌شود؛ فقط پیام‌های واقعی اعضای سرور نمایش داده می‌شوند.
      گفت‌وگوهای شخصی (dm/pg) محلی می‌مانند و از سرور واکشی نمی‌شوند. ————— */
   useEffect(() => {
@@ -375,7 +378,7 @@ export function LiveScreen() {
       }
     };
     void pull();
-    const id = window.setInterval(() => void pull(), 4000);
+    const id = window.setInterval(() => void pull(), 2000);
     return () => {
       stop = true;
       window.clearInterval(id);
@@ -914,7 +917,7 @@ export function LiveScreen() {
     if (!tblSettings.vipTableEnabled) setVipJoined(false);
   }, [tblSettings.vipTableEnabled]);
 
-  /* ————— v92: میزهای واقعی سرور — هر ۶ ثانیه همگام می‌شود؛ ساخت/ورود بلافاصله دوباره واکشی می‌کند ————— */
+  /* ————— v92: میزهای واقعی سرور — v94: هر ۳ ثانیه همگام می‌شود (رفرش زودتر)؛ ساخت/ورود بلافاصله دوباره واکشی می‌کند ————— */
   const [joinedRoomId, setJoinedRoomId] = useState<string | null>(null);
   const joinedRoomRef = useRef<string | null>(null);
   joinedRoomRef.current = joinedRoomId;
@@ -945,7 +948,7 @@ export function LiveScreen() {
     };
     roomsPullRef.current = () => void pull();
     void pull();
-    const id = window.setInterval(() => void pull(), 6000);
+    const id = window.setInterval(() => void pull(), 3000);
     return () => {
       stop = true;
       window.clearInterval(id);
@@ -1269,7 +1272,7 @@ export function LiveScreen() {
       <div className="absolute inset-x-0 top-0 z-20 px-4" style={{ paddingTop: framed ? 52 : 'calc(env(safe-area-inset-top) + 12px)' }}>
         {view === 'lobby' ? (
           <div className="flex items-center gap-2">
-            <IconBtn onClick={back} label="Back">
+            <IconBtn onClick={backHome} label="Back">
               <ArrowLeft size={18} className="rtl:-scale-x-100" />
             </IconBtn>
             <div className="glass flex min-w-0 flex-1 items-center gap-2 rounded-full py-1 pe-1.5 ps-1">

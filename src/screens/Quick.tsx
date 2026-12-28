@@ -54,7 +54,6 @@ export function QuickScreen() {
   const onlineOff = !sectionEnabled('online');
   /* v33: بازی‌های خاموش‌شدهٔ بازی سریع + طول مسابقه از پنل مدیریت */
   const qh = admin.settings.quickHands;
-  const fillSec = admin.settings.quickBotFillSec;
   const quickOff = (id: QuickGame) => (admin.settings.quickPerGame as Record<string, boolean | undefined>)[id] === false;
   const fmtFor = (id: QuickGame): [string, string] => {
     if (id === 'backgammon') return ['تک‌بازی آنلاین', 'Single online game'];
@@ -181,17 +180,17 @@ export function QuickScreen() {
         })}
       </div>
 
-      {/* ————— bot note ————— */}
+      {/* ————— v94: قاعدهٔ تازهٔ بازی سریع — فقط بازیکن واقعی ————— */}
       <div className="mt-4 flex items-start gap-2.5 rounded-[20px] border border-white/10 bg-white/[0.04] px-4 py-3">
-        <Bot size={16} className="mt-0.5 shrink-0 text-emerald-300" />
+        <Globe size={16} className="mt-0.5 shrink-0 text-emerald-300" />
         <p className="text-[12px] leading-relaxed text-white/60">
           {t(
-            `اگر ${digits(fillSec)} ثانیه حریف واقعی پیدا نشود، ربات‌های بمب صندلی‌های خالی را پر می‌کنند تا مسابقه همیشه شروع شود.`,
-            `If no real opponent joins within ${fillSec} seconds, Bomb bots fill the empty seats so the match always starts.`,
+            'بازی‌های کارتی بازی سریع فقط با بازیکن واقعی شروع می‌شوند — ربات جایی ندارد؛ اگر حریف همان لحظه نباشد، جستجو خودکار ادامه و تلاش مجدد می‌شود تا واقعی پیدا شود.',
+            'Quick-play card tables start with real players only — no bots; if nobody is searching right now, the search keeps retrying automatically until a real player joins.',
           )}
         </p>
       </div>
-      <div className="pb-2 pt-1 text-center text-[11px] text-white/30">{digits('BombClub · v53')} {t('· بازی سریع', '· Quick play')}</div>
+      <div className="pb-2 pt-1 text-center text-[11px] text-white/30">{digits('BombClub · v94')} {t('· بازی سریع', '· Quick play')}</div>
 
       {/* ————— launch config sheet ————— */}
       <Sheet open={!!sel} onClose={() => setSel(null)}>
@@ -270,7 +269,7 @@ function QuickConfig({ game, size, setSize, onLaunch }: { game: QuickGame; size:
           {isFootball
             ? t('جستجوی خودکار حریف روی سرورهای زندهٔ فوتبال انگشتی؛ بعد از اتصال، زمین، تیم و شکل‌مربی را انتخاب می‌کنی.', 'Auto matchmaking on the live finger-football servers; after connecting you pick the stadium, team and formation.')
             : isBg
-              ? t('تک‌بازی آنلاین نرد با حریف واقعی؛ اگر حریفی در صف نباشد، ربات بمب بازی می‌کند.', 'Online 1v1 backgammon with a real opponent; if the queue is empty, a Bomb bot plays.')
+              ? t('تک‌بازی آنلاین نرد فقط با حریف واقعی؛ اگر حریفی در صف نباشد، جستجو خودکار ادامه پیدا می‌کند.', 'Online 1v1 backgammon with a real opponent only; if nobody is in the queue, the search keeps retrying automatically.')
               : isPb
                 ? t('نبرد ۴به۴ رنگ‌پاشی با ربات‌های بمب — زمین را رنگ کن یا تیم حریف را حذف کن؛ برد در حالت رنک‌دار امتیاز رنک کامل می‌دهد.', '4v4 paint war against Bomb bots — paint the turf or eliminate the other team; a ranked win pays full rank points.')
                 : t('حریف‌ها به‌صورت تصادفی از بین بازیکنانی که همین حالا در صف هستند انتخاب می‌شوند.', 'Opponents are matched randomly from players currently in the queue.')}
