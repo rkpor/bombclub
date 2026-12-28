@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __dirname = import.meta.url ? path.dirname(fileURLToPath(import.meta.url)) : process.cwd();
 export const SERVER_ROOT = path.resolve(__dirname, '..');       // workspace/server
 export const WORKSPACE_ROOT = path.resolve(SERVER_ROOT, '..');  // workspace
 
