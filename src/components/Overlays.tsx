@@ -137,23 +137,31 @@ export function BidPicker({
 export function ShelemBidPicker({
   hand,
   pledge,
+  players = 4,
   onPick,
 }: {
   hand: Card[];
   pledge: number | null;
+  /** v95: دونفرهٔ واقعی — مقیاس تعهد ۶۰–۱۱۰ و شلم = ۱۲۰ */
+  players?: 2 | 4;
   onPick: (b: number) => void;
 }) {
-  const suggested = estimateShelemBid(hand);
-  const rec = Math.min(165, Math.max(100, Math.ceil(Math.max(suggested, (pledge ?? 0) + 5) / 5) * 5));
-  const slamAllowed = (pledge ?? 0) >= 160;
-  const options = Array.from({ length: 14 }, (_, i) => 100 + i * 5).filter((n) => (pledge ?? 0) < n);
+  const duo = players === 2;
+  const minBid = duo ? 60 : 100;
+  const maxBid = duo ? 110 : 165;
+  const slamAt = duo ? 120 : 330;
+  const slamGate = duo ? 105 : 160;
+  const suggested = estimateShelemBid(hand, duo);
+  const rec = Math.min(maxBid, Math.max(minBid, Math.ceil(Math.max(suggested, (pledge ?? 0) + 5) / 5) * 5));
+  const slamAllowed = (pledge ?? 0) >= slamGate;
+  const options = Array.from({ length: duo ? 11 : 14 }, (_, i) => minBid + i * 5).filter((n) => (pledge ?? 0) < n);
   const { t } = useLang();
 
   return (
     <div className="overlay top">
       <div className="panel" style={{ maxWidth: 520 }}>
         <div className="overline-fa">
-          {t("شلم · تعهد امتیاز از", "Shelem · pledge between")} <bdi dir="ltr">100</bdi> {t("تا", "and")} <bdi dir="ltr">165</bdi>
+          {t("شلم · تعهد امتیاز از", "Shelem · pledge between")} <bdi dir="ltr">{minBid}</bdi> {t("تا", "and")} <bdi dir="ltr">{maxBid}</bdi>
         </div>
         <h2 className="display-title" style={{ fontSize: "clamp(24px,5.4vw,34px)", margin: "3px 0 0" }}>
           {t("چند امتیاز تعهد می‌کنید؟", "How many points do you pledge?")}
@@ -165,7 +173,7 @@ export function ShelemBidPicker({
         </div>
 
         <div className="bid-suggest">
-          {t("برآورد دست شما (+ یار):", "Your hand estimate (+ partner):")} <b>{fmtNum(suggested)}</b> {t("امتیاز — هر ۵ = ۵ · هر ۱۰ و آس = ۱۰ امتیاز", "points — each 5 = 5 · each 10 and ace = 10")}
+          {duo ? t("برآورد دست شما (بدون یار):", "Your hand estimate (solo):") : t("برآورد دست شما (+ یار):", "Your hand estimate (+ partner):")} <b>{fmtNum(suggested)}</b> {t("امتیاز — هر ۵ = ۵ · هر ۱۰ و آس = ۱۰ امتیاز", "points — each 5 = 5 · each 10 and ace = 10 points")}
         </div>
 
         <div className="bid-grid shl-grid">
@@ -181,9 +189,9 @@ export function ShelemBidPicker({
         </div>
 
         {slamAllowed && (
-          <button className="nil-btn slam-btn" onClick={() => onPick(330)}>
-            <span>{t("شلم", "Shelem")} (<bdi dir="ltr">330</bdi>)</span>
-            <small>{t("همهٔ دست‌ها را ببرید:", "Win every hand:")} <bdi dir="ltr">+330</bdi> · {t("حتی یک دست بدهید:", "lose even one:")} <bdi dir="ltr">-330</bdi></small>
+          <button className="nil-btn slam-btn" onClick={() => onPick(slamAt)}>
+            <span>{t("شلم", "Shelem")} (<bdi dir="ltr">{slamAt}</bdi>)</span>
+            <small>{t("همهٔ دست‌ها را ببرید:", "Win every hand:")} <bdi dir="ltr">+{slamAt}</bdi> · {t("حتی یک دست بدهید:", "lose even one:")} <bdi dir="ltr">-{slamAt}</bdi></small>
           </button>
         )}
 
@@ -201,9 +209,10 @@ export function ShelemBidPicker({
 }
 
 function pledgerChip(pledge: number, t: (fa: string, en: string) => string): ReactNode {
+  const slam = pledge >= 120;
   return (
     <span className="chip">
-      {t("تعهد فعلی:", "Current pledge:")} <b style={{ color: "var(--gold-bright)" }} dir="ltr">{pledge === 330 ? `${t("شلم", "Shelem")} (330)` : fmtNum(pledge)}</b>
+      {t("تعهد فعلی:", "Current pledge:")} <b style={{ color: "var(--gold-bright)" }} dir="ltr">{slam ? `${t("شلم", "Shelem")} (${pledge})` : fmtNum(pledge)}</b>
     </span>
   );
 }
@@ -293,7 +302,7 @@ export function HandOverPanel({ snap, onContinue }: { snap: Snapshot; onContinue
               {t(KIND_TEXT[snap.handKind], KIND_TEXT_EN[snap.handKind])}
               {" — "}{t("تعهد", "Pledge")}{" "}
               <span style={{ color: "var(--gold-bright)", fontFamily: "var(--font-display)" }} dir="ltr">
-                {(snap.pledge ?? 0) >= 330 ? `${t("شلم", "Shelem")} (330)` : snap.pledge}
+                {(snap.pledge ?? 0) >= (snap.players === 2 ? 120 : 330) ? `${t("شلم", "Shelem")} (${snap.pledge})` : snap.pledge}
               </span>
               {" · "}{t("جمع‌آوری تیم حاکم:", "Hakem team's collection:")}
               <span style={{ color: "#8be0a4", direction: "ltr", display: "inline-block" }}>{snap.hakamPts}</span>

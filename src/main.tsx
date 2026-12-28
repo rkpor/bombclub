@@ -70,10 +70,10 @@ class BootBoundary extends Component<{ children: ReactNode }, { error: Error | n
           <div style={{ fontSize: 12, color: "#bfae8c", maxWidth: 460, direction: "ltr", wordBreak: "break-word" }}>
             {msg}
           </div>
-          <div style={{ fontSize: 11.5, color: "#9d8f6f" }}>بمب کلاب · نسخهٔ ۹۴ — اگر تکرار شد از دکمهٔ بازیابی امن استفاده کنید</div>
+          <div style={{ fontSize: 11.5, color: "#9d8f6f" }}>بمب کلاب · نسخهٔ ۹۵ — اگر تکرار شد از دکمهٔ بازیابی امن استفاده کنید</div>
           {/insecure|SecurityError|storage/i.test(msg) && (
             <div style={{ fontSize: 11.5, color: "#f3d27c", maxWidth: 460, lineHeight: 1.9 }}>
-              حافظهٔ مرورگر توسط مرورگر مسدود شده است (حالت ناشناس، جلوگیری از ردیابی یا پیش‌نمایش داخل اپ). دکمهٔ بارگذاری دوباره را بزنید — بازی اکنون با سپر حافظهٔ نسخهٔ ۹۴ حتی در این حالت بالا می‌آید.
+              حافظهٔ مرورگر توسط مرورگر مسدود شده است (حالت ناشناس، جلوگیری از ردیابی یا پیش‌نمایش داخل اپ). دکمهٔ بارگذاری دوباره را بزنید — بازی اکنون با سپر حافظهٔ نسخهٔ ۹۵ حتی در این حالت بالا می‌آید.
             </div>
           )}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>

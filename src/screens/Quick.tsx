@@ -190,7 +190,7 @@ export function QuickScreen() {
           )}
         </p>
       </div>
-      <div className="pb-2 pt-1 text-center text-[11px] text-white/30">{digits('BombClub · v94')} {t('· بازی سریع', '· Quick play')}</div>
+      <div className="pb-2 pt-1 text-center text-[11px] text-white/30">{digits('BombClub · v95')} {t('· بازی سریع', '· Quick play')}</div>
 
       {/* ————— launch config sheet ————— */}
       <Sheet open={!!sel} onClose={() => setSel(null)}>
@@ -255,7 +255,7 @@ function QuickConfig({ game, size, setSize, onLaunch }: { game: QuickGame; size:
                 <Users size={15} className={cn('mx-auto', size === n ? 'text-emerald-300' : 'text-white/55')} />
                 <b className="mt-1 block text-[13.5px] font-bold">{t(`${n} نفره`, `${n} players`)}</b>
                 <small className="mt-0.5 block text-[10.5px] leading-snug text-white/50">
-                  {n === 2 ? t('شما، یک بازیکن و ۲ ربات', 'you, one player and 2 bots') : t('۴ بازیکن واقعی', '4 real players')}
+                  {n === 2 ? t('شما و یک حریف واقعی روبه‌رو — بدون ربات', 'you and one real opponent facing you — no bots') : t('۴ بازیکن واقعی', '4 real players')}
                 </small>
               </button>
             ))}

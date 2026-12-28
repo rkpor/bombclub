@@ -95,7 +95,7 @@ export const shelemCardValue = (c: Card): number =>
  * Rough estimate of the points this hand (plus an average partner) can collect,
  * used for the Shelem auction. Total board value is 165.
  */
-export function estimateShelemBid(hand: Card[]): number {
+export function estimateShelemBid(hand: Card[], solo = false): number {
   const values = hand.reduce((s, c) => s + shelemCardValue(c), 0);
   // expected tricks from shape: long suits & top honors
   let trickExp = 0;
@@ -105,27 +105,29 @@ export function estimateShelemBid(hand: Card[]): number {
     if (cards.some((c) => c.rank === 14)) trickExp += 0.7;
     if (cards.some((c) => c.rank === 13)) trickExp += 0.3;
   }
-  // own share + typical partner share (half the board is ~82.5)
+  // own share + typical partner share (half the board is ~82.5) — solo (دونفره) has no partner
   const own = values + trickExp * 5;
-  return Math.round(own + 25);
+  return Math.round(own + (solo ? 8 : 25));
 }
 
-/** The bid a bot announces given the current highest pledge (0 = pass). */
-export function aiChooseShelemBid(hand: Card[], currentPledge: number | null): number {
-  const est = estimateShelemBid(hand);
+/** The bid a bot announces given the current highest pledge (0 = pass). solo = دونفرهٔ واقعی (مقیاس ۶۰–۱۱۰، شلم ۱۲۰). */
+export function aiChooseShelemBid(hand: Card[], currentPledge: number | null, solo = false): number {
+  const est = estimateShelemBid(hand, solo);
   const brave = 0.82 + Math.random() * 0.26; // sometimes overbids a little
   let target = Math.round((est * brave) / 5) * 5;
-  target = Math.max(100, Math.min(165, target));
+  const minBid = solo ? 60 : 100;
+  const maxBid = solo ? 110 : 165;
+  target = Math.max(minBid, Math.min(maxBid, target));
   const cur = currentPledge ?? 0;
-  // after 160, going for شلم is only for monster hands
-  if (cur >= 160) {
-    if (est >= 115 && Math.random() < 0.25) return 330;
+  // after 160 (or 105 solo), going for شلم is only for monster hands
+  if (cur >= (solo ? 105 : 160)) {
+    if (est >= (solo ? 88 : 115) && Math.random() < 0.25) return solo ? 120 : 330;
     return 0;
   }
   if (target <= cur) return 0;
   // don't escalate forever: beyond own estimate + 25 the bot folds
   if (target > est + 25 && Math.random() < 0.8) return 0;
-  return Math.min(165, target);
+  return Math.min(maxBid, target);
 }
 
 /** Pick 4 cards to throw away after picking up the talah: dump the least valuable. */
@@ -199,12 +201,16 @@ export function aiChoosePlay(
     restrictSpadesLead?: boolean;
     wantZero?: boolean;
     partnerNil?: boolean;
+    /** v95: دونفرهٔ واقعی — تیم‌ها ۱نفره‌اند؛ صندلی ۲ دیگر یار صندلی ۰ نیست */
+    players?: 2 | 4;
   }
 ): Card {
   const lowWins = !!opts?.lowWins;
   const restrictSpadesLead = !!opts?.restrictSpadesLead;
   const wantZero = !!opts?.wantZero;
   const partnerNil = !!opts?.partnerNil;
+  const duo = opts?.players === 2;
+  const teamOfS = (s: Seat): 0 | 1 => (duo ? (s === 0 ? 0 : 1) : teamOf(s));
 
   if (hand.length === 1) return hand[0];
   if (trick.length === 0) {
@@ -218,9 +224,9 @@ export function aiChoosePlay(
   const led = trick[0].card.suit;
   const cur = winningPlay(trick, trump, lowWins);
   // If our partner bid Nil and is currently winning, we MUST try to overtake them!
-  const partnerWinning = teamOf(cur.seat) === teamOf(seat) && !partnerNil;
+  const partnerWinning = teamOfS(cur.seat) === teamOfS(seat) && !partnerNil;
   const ofSuit = hand.filter((c) => c.suit === led);
-  const lastToAct = trick.length === 3;
+  const lastToAct = trick.length === (duo ? 1 : 3);
 
   // Trying to avoid taking tricks (Spades Nil)
   if (wantZero) {

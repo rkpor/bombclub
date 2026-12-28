@@ -34,6 +34,14 @@ const HOUR = 3_600_000;
 
 export const INITIAL_NOTIFS: Notif[] = [
   {
+    id: 'n95',
+    icon: 'rocket',
+    title: { fa: 'نسخهٔ ۹۵: بازی‌های پاسور دونفرهٔ واقعی — حکم، شلم و اسپیک با ۲ بازیکن، آنلاین و آفلاین 💣🃏', en: 'v95: true 2-player card games — hokm, shelem & spades for two players, online and offline 💣🃏' },
+    body: { fa: 'دقیقاً طبق گزارش شما («بازی‌های پاسور فقط چهارنفره میشه، باگ داره»): ۱) موتور بازی دونفرهٔ واقعی شد — در هر سه بازی پاسور (حکم، شلم، اسپیک) گزینهٔ «۲ نفره» اضافه شد؛ فقط شما و یک حریف روبه‌روی هم می‌نشینید، صندلی‌های ۱ و ۳ کامل حذف می‌شوند و هیچ رباتی روی میز نیست. ۲) دونفرهٔ آفلاین — از منوی هر بازی کارتی، انتخابگر «تعداد بازیکن» اضافه شد (۲ نفره پیش‌فرض)؛ حکم دونفره با ۱۳ کارت برای هر بازیکن و ۷ دست برنده، اسپیک دونفره با تخمین و نیل و کیسه‌ها، شلم دونفره با تعهد ۶۰ تا ۱۱۰ و شلم = ۱۲۰. ۳) دونفرهٔ آنلاین واقعی — میزهای ۲نفرهٔ بازی سریع و دعوت دوستان دیگر ربات پر نمی‌کنند؛ بازیکن واقعی روی صندلی روبه‌رو می‌نشیند، نمای مهمان کاملاً چرخش‌درست است (تیم‌ها، امتیاز و حاکم از دید خودش) و اگر حریف وسط بازی قطع شد، هوش مصنوعی جای او را می‌گیرد. ۴) هوش مصنوعی دونفره بازنویسی شد — تشخیص آخرین بازیکنِ دست، بدون خطای «یار»، تخمین تعهد شلم سولو. ۵) فیکس باگ قدیمی آنلاین شلم — بید مهمان تا حالا با سقف ۱۳ گره می‌خورد (بید ۱۰۰ → ۱۳!)؛ حالا سقف درست از مود و تعداد بازیکن می‌آید. بمب کلاب — دونفره، واقعی، کامل 💥', en: 'Exactly per your report (“card games can only be four-player, it is buggy”): 1) The engine now plays real 2-player tables — in all three card games (hokm, shelem, spades) a “2 players” option was added; you and one opponent face each other, seats 1 & 3 are fully removed and no bot ever sits at the table. 2) Offline 2-player — every card game menu gained a players-count picker (2 is default); 2-player hokm deals 13 cards each with 7 tricks to win a hand, 2-player spades keeps bids, nil and bags, and 2-player shelem pledges 60–110 with shelem = 120. 3) Real online 2-player — quick-match and friend-invite 2-player tables are never bot-filled anymore; the real player sits across from you, the guest view is fully rotated (teams, score and hakem from their own perspective) and if the opponent drops mid-game the AI takes over. 4) The AI was rewritten for 2-player — correct last-to-act detection, no more “partner” mistakes, solo shelem pledge estimation. 5) Fixed an old online shelem bug — guest bids used to be clamped to 13 (a bid of 100 became 13!); the cap now comes from the game mode and player count. BombClub — two-player, real, complete 💥' },
+    time: NOW - 0 * MIN,
+    read: false,
+  },
+  {
     id: 'n94',
     icon: 'rocket',
     title: { fa: 'نسخهٔ ۹۴: بازی آنلاین واقعی‌شد — بدون ربات، چت زندهٔ اتاق انتظار، رفرش سریع 💣🌐', en: 'v94: online play is truly real — no bots, live waiting-room chat, faster refresh 💣🌐' },

@@ -274,7 +274,7 @@ export function OnlineHubModal(props: {
             {room && (
               <div className="online-roomline">
                 <b>{t(MODE_MAP[room.game].title, MODE_EN[room.game].title)}</b><span>·</span><span>{handsLabel(room, t)}</span>
-                {room.game !== "backgammon" && <><span>·</span><span>{room.humans === 4 ? t("4 بازیکن", "4 players") : `${t("دوست =", "Friend =")} ${room.role === "partner" ? t("یار", "partner") : t("حریف", "opponent")}`}</span></>}
+                {room.game !== "backgammon" && <><span>·</span><span>{room.humans === 4 ? t("4 بازیکن", "4 players") : room.role === "partner" ? `${t("دوست =", "Friend =")} ${t("یار", "partner")}` : t("دونفرهٔ واقعی", "true 2-player")}</span></>}
                 <span>·</span><span>{t("بازی رایگان", "free play")}</span>
               </div>
             )}
@@ -371,7 +371,7 @@ export function OnlineHubModal(props: {
               <div><small>{t("ورودی", "Entry")}</small><b className="pos">{t("رایگان", "Free")}</b></div>
               <div><small>{t("پاداش برد", "Win reward")}</small><b dir="ltr" className="pos">{room.game === "backgammon" ? t("500 بمب گلد", "500 BombGold") : t("450 بمب گلد", "450 BombGold")}</b></div>
             </div>
-            {room.game !== "backgammon" && <div className="admin-hint" style={{ textAlign: "center" }}>{room.humans === 4 ? t("میز 4 نفره — شما یکی از 4 بازیکن هستید.", "A 4-player table — you are one of the four.") : t(`نقش شما: ${room.role === "partner" ? "یار میزبان (هم‌تیمی)" : "حریف میزبان"}`, `Your role: ${room.role === "partner" ? "the host's partner (same team)" : "opponent of the host"}`)}</div>}
+            {room.game !== "backgammon" && <div className="admin-hint" style={{ textAlign: "center" }}>{room.humans === 4 ? t("میز 4 نفره — شما یکی از 4 بازیکن هستید.", "A 4-player table — you are one of the four.") : room.role === "partner" ? t("نقش شما: یار میزبان (هم‌تیمی) — دو ربات صندلی‌های دیگر را پر می‌کنند", "Your role: the host's partner (same team) — two bots fill the other seats") : t("میز دونفرهٔ واقعی — فقط شما و میزبان روبه‌روی هم، بدون هیچ رباتی.", "True 2-player table — just you and the host facing each other, no bots at all.")}</div>}
             <HubChat messages={chatMessages} onSend={onHubChat} />
             <div className="btn-row" style={{ marginTop: 12 }}>
               <button type="button" className="btn" onClick={onConfirmJoin}>{I.check} {t("ورود به میز", "Join the table")}</button>
@@ -410,7 +410,7 @@ export function OnlineHubModal(props: {
                 <label className="ct-label">{t("تعداد بازیکن واقعی", "Number of real players")}</label>
                 <div className="ct-seg hands">
                   <button type="button" className={`ct-seg-btn ${size === 2 ? "on" : ""}`} onClick={() => { sfx.click(); setSize(2); }}>
-                    <b>{t("2 نفره", "2 players")}</b><small>{game === "backgammon" ? t("شما و یک حریف", "you and one opponent") : t("شما، یک بازیکن و 2 ربات", "you, one player and 2 bots")}</small>
+                    <b>{t("2 نفره", "2 players")}</b><small>{game === "backgammon" ? t("شما و یک حریف", "you and one opponent") : t("شما و یک حریف واقعی روبه‌رو — بدون ربات", "you and one real opponent facing you — no bots")}</small>
                   </button>
                   <button type="button" className={`ct-seg-btn ${size === 4 ? "on" : ""}`} disabled={game === "backgammon"} onClick={() => { sfx.click(); setSize(4); }}>
                     <b>{t("4 نفره", "4 players")}</b><small>{game === "backgammon" ? t("فقط برای بازی‌های کارتی", "card games only") : t("4 بازیکن واقعی", "4 real players")}</small>

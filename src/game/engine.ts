@@ -57,6 +57,8 @@ export type FxEvent =
 
 export interface Snapshot {
   mode: TrickMode;
+  /** v95: تعداد بازیکن واقعی روی میز کارت — ۲ = دونفرهٔ واقعی (حریف روبه‌رو، بدون ربات) */
+  players: 2 | 4;
   phase: Phase;
   playerHand: Card[];
   oppCounts: [number, number, number]; // seats 1,2,3
@@ -106,6 +108,12 @@ export const WIN_POINTS = 7;
 export const WIN_TRICKS = 7;
 export const SPADES_TARGET = 200;
 export const SHELEM_TARGET = 660;
+/** v95: هدف امتیاز شلم دونفره — نصف بازی چهارنفره چون فقط یک جمع‌کننده در هر تیم است */
+export const SHELEM_TARGET_2P = 330;
+/** v95: مقیاس تعهد شلم دونفره — فقط ۲۸ کارت (۲۴ دست + ۴ تاله) روی میز است؛ شلم = ۱۲۰ */
+export const SHELEM_MIN_BID_2P = 60;
+export const SHELEM_MAX_BID_2P = 110;
+export const SHELEM_SLAM_2P = 120;
 /** Total board value in Shelem: 12 tricks ×5 + talah hand ×5 + 4 fives + 4 tens + 4 aces. */
 export const SHELEM_BOARD_VALUE = 165;
 
@@ -114,8 +122,9 @@ const FAST = typeof window !== "undefined" && /[?&]fast\b/.test(window.location.
 const TIME = FAST ? 0.03 : 1;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-const initialSnapshot = (mode: TrickMode = "hokm"): Snapshot => ({
+const initialSnapshot = (mode: TrickMode = "hokm", players: 2 | 4 = 4): Snapshot => ({
   mode,
+  players,
   phase: "menu",
   playerHand: [],
   oppCounts: [0, 0, 0],
@@ -133,7 +142,7 @@ const initialSnapshot = (mode: TrickMode = "hokm"): Snapshot => ({
   seatTricks: [0, 0, 0, 0],
   bags: [0, 0],
   handDelta: [0, 0],
-  winTarget: mode === "spades" ? SPADES_TARGET : mode === "shelem" ? SHELEM_TARGET : WIN_POINTS,
+  winTarget: mode === "spades" ? SPADES_TARGET : mode === "shelem" ? (players === 2 ? SHELEM_TARGET_2P : SHELEM_TARGET) : WIN_POINTS,
   turn: 0,
   leader: 0,
   hakem: 0,
@@ -160,6 +169,8 @@ const initialSnapshot = (mode: TrickMode = "hokm"): Snapshot => ({
 export class HokmEngine {
   private epoch = 0;
   private mode: TrickMode = "hokm";
+  /** v95: دونفرهٔ واقعی یا چهارنفره — دونفره فقط صندلی‌های ۰ و ۲ زنده‌اند */
+  private players: 2 | 4 = 4;
   private snap: Snapshot = initialSnapshot();
   private hands: Card[][] = [[], [], [], []];
   private trump: Suit | null = null;
@@ -206,6 +217,23 @@ export class HokmEngine {
   }
 
   getSnapshot = (): Snapshot => this.snap;
+
+  /* ————— v95: کمکی‌های میز دونفره — صندلی‌های زنده فقط ۰ و ۲ هستند ————— */
+  private ring(): Seat[] {
+    return this.players === 2 ? [0, 2] : [0, 1, 2, 3];
+  }
+  private seatAt(start: Seat, k: number): Seat {
+    const r = this.ring();
+    const i = r.indexOf(start);
+    return r[(((i >= 0 ? i : 0) + k) % r.length + r.length) % r.length] as Seat;
+  }
+  private seatAfter(seat: Seat): Seat {
+    return this.seatAt(seat, 1);
+  }
+  /** دونفره: هر بازیکن یک تیم است؛ چهارنفره: صندلی ۰ و ۲ هم‌تیم */
+  private teamOfP(seat: Seat): 0 | 1 {
+    return this.players === 2 ? (seat === 0 ? 0 : 1) : teamOf(seat);
+  }
 
   private emit(patch: Partial<Snapshot> = {}) {
     this.snap = { ...this.snap, ...patch };
@@ -264,9 +292,11 @@ export class HokmEngine {
     });
   }
 
-  startMatch(name?: string, mode?: TrickMode, handLimit?: number | null, winPoints?: number) {
+  startMatch(name?: string, mode?: TrickMode, handLimit?: number | null, winPoints?: number, players?: 2 | 4) {
     if (name) this.name = name;
     if (mode) this.mode = mode;
+    /* v95: دونفرهٔ واقعی — فقط وقتی صریحاً خواسته شده؛ جدول‌های «هم‌تیمی» چهارنفره می‌مانند */
+    if (players) this.players = players === 2 ? 2 : 4;
     this.handLimit = handLimit && handLimit > 0 ? Math.round(handLimit) : null;
     this.winPoints = winPoints && winPoints >= 3 ? Math.round(winPoints) : WIN_POINTS;
     const tok = ++this.epoch;
@@ -282,7 +312,7 @@ export class HokmEngine {
     this.t0 = Date.now();
     this.pausedMs = 0;
     this.pauseAt = null;
-    const base = initialSnapshot(this.mode);
+    const base = initialSnapshot(this.mode, this.players);
     this.emit({
       ...base,
       phase: "dealing",
@@ -303,7 +333,7 @@ export class HokmEngine {
     ++this.epoch;
     this.cancelPending();
     this.pauseAt = null;
-    this.emit({ ...initialSnapshot(this.mode), phase: "menu" });
+    this.emit({ ...initialSnapshot(this.mode, this.players), phase: "menu" });
   }
 
   pauseToggle(): boolean {
@@ -345,7 +375,7 @@ export class HokmEngine {
     if (this.snap.phase !== "bid" || this.snap.paused || !this.bidRes) return;
     if (this.pendingBidSeat !== 0) return; // it is the remote player's bid, not ours
     const clamped = this.mode === "shelem"
-      ? Math.max(0, Math.min(330, Math.round(bid)))
+      ? Math.max(0, Math.min(this.players === 2 ? SHELEM_SLAM_2P : 330, Math.round(bid)))
       : Math.max(0, Math.min(13, Math.round(bid)));
     const res = this.bidRes;
     this.bidRes = null;
@@ -383,9 +413,10 @@ export class HokmEngine {
         ? {
             restrictSpadesLead: this.snap.trick.length === 0 && !this.snap.spadesBroken,
             wantZero: this.snap.bids[seat] === 0 && this.snap.seatTricks[seat] === 0,
-            partnerNil: this.snap.bids[partner] === 0 && this.snap.seatTricks[partner] === 0,
+            partnerNil: this.players === 4 && this.snap.bids[partner] === 0 && this.snap.seatTricks[partner] === 0,
+            players: this.players,
           }
-        : { lowWins: this.lowWins };
+        : { lowWins: this.lowWins, players: this.players };
       const card = aiChoosePlay(seat, hand, this.snap.trick, this.trump, opts);
       const res = this.playRes;
       this.playRes = null;
@@ -437,7 +468,10 @@ export class HokmEngine {
       if (!Number.isFinite(bid)) return "illegal";
       const res = this.bidRes;
       this.bidRes = null;
-      res(Math.max(0, Math.min(13, Math.round(bid))));
+      /* v95 فیکس: بید شلم آنلاین تا حالا با سقف ۱۳ گره می‌خورد (بید ۱۰۰ مهمان → ۱۳!)
+         سقف باید از روی مود و تعداد بازیکن بیاید — اسپیک ۱۳، شلم ۳۳۰، شلم دونفره ۱۲۰ */
+      const cap = this.mode === "shelem" ? (this.players === 2 ? SHELEM_SLAM_2P : 330) : 13;
+      res(Math.max(0, Math.min(cap, Math.round(bid))));
       return "ok";
     }
     if (a === "discard") {
@@ -464,7 +498,9 @@ export class HokmEngine {
     const rot = (x: Seat): Seat => ((x + r) % 4) as Seat;
     const inv = (x: number): Seat => (((x + g) % 4) as Seat);
     const swap = r % 2 === 1;
-    const team = (t: 0 | 1): 0 | 1 => (swap ? (t === 0 ? 1 : 0) : t);
+    /* v95: دونفره — مهمان صندلی ۲ است و در چارچوب میزبان تیمِ حریف (۱)؛ در نمای خودش باید «ما» ببیندد */
+    const invert = this.players === 2 || swap;
+    const team = (t: 0 | 1): 0 | 1 => (invert ? (t === 0 ? 1 : 0) : t);
     const s = this.snap;
     const bids = [null, null, null, null] as [number | null, number | null, number | null, number | null];
     const seatTricks: [number, number, number, number] = [0, 0, 0, 0];
@@ -482,11 +518,11 @@ export class HokmEngine {
       hakem: rot(s.hakem),
       bids,
       seatTricks,
-      trickCounts: [s.trickCounts[swap ? 1 : 0], s.trickCounts[swap ? 0 : 1]],
-      points: [s.points[swap ? 1 : 0], s.points[swap ? 0 : 1]],
+      trickCounts: [s.trickCounts[invert ? 1 : 0], s.trickCounts[invert ? 0 : 1]],
+      points: [s.points[invert ? 1 : 0], s.points[invert ? 0 : 1]],
       handWinner: s.handWinner === null ? null : team(s.handWinner),
       matchWinner: s.matchWinner === null ? null : team(s.matchWinner),
-      handDelta: [s.handDelta[swap ? 1 : 0], s.handDelta[swap ? 0 : 1]],
+      handDelta: [s.handDelta[invert ? 1 : 0], s.handDelta[invert ? 0 : 1]],
       lastTrick: s.lastTrick.map((pl) => ({ seat: rot(pl.seat), card: pl.card })),
       lastTrickWinner: s.lastTrickWinner === null ? null : rot(s.lastTrickWinner),
       pledge: s.pledge,
@@ -499,7 +535,7 @@ export class HokmEngine {
       streak: 0,
       matchBonus: 0,
       lastRank: -1,
-      stats: { tricks: [s.stats.tricks[swap ? 1 : 0], s.stats.tricks[swap ? 0 : 1]], hands: s.stats.hands, secs: s.stats.secs },
+      stats: { tricks: [s.stats.tricks[invert ? 1 : 0], s.stats.tricks[invert ? 0 : 1]], hands: s.stats.hands, secs: s.stats.secs },
     };
   }
 
@@ -522,7 +558,8 @@ export class HokmEngine {
         await this.playShelemHand(tok, dealer, handNum);
         const us = this.points[0];
         const them = this.points[1];
-        const reached = !this.handLimit && (us >= SHELEM_TARGET || them >= SHELEM_TARGET);
+        const sTarget = this.players === 2 ? SHELEM_TARGET_2P : SHELEM_TARGET;
+        const reached = !this.handLimit && (us >= sTarget || them >= sTarget);
         const limitHit = !!this.handLimit && handNum >= this.handLimit && us !== them;
         if (reached || limitHit) {
           await this.finishMatch(tok, us > them ? 0 : 1, handNum);
@@ -531,7 +568,7 @@ export class HokmEngine {
         this.emit({ phase: "handOver", stats: this.makeStats(handNum) });
         await this.waitFor<void>((r) => (this.contRes = r), tok);
         // the deal rotates every hand in Shelem
-        dealer = (((dealer + 1) % 4) as Seat);
+        dealer = this.seatAfter(dealer);
         handNum++;
       } else if (this.mode === "spades") {
         await this.playSpadesHand(tok, hakem, handNum);
@@ -546,7 +583,7 @@ export class HokmEngine {
         }
         this.emit({ phase: "handOver", stats: this.makeStats(handNum) });
         await this.waitFor<void>((r) => (this.contRes = r), tok);
-        hakem = (((hakem + 1) % 4) as Seat);
+        hakem = this.seatAfter(hakem);
         handNum++;
       } else {
         const { winTeam } = await this.playHokmHand(tok, hakem, handNum);
@@ -561,7 +598,7 @@ export class HokmEngine {
         }
         this.emit({ phase: "handOver", stats: this.makeStats(handNum) });
         await this.waitFor<void>((r) => (this.contRes = r), tok);
-        if (winTeam !== teamOf(hakem)) hakem = (((hakem + 1) % 4) as Seat);
+        if (winTeam !== this.teamOfP(hakem)) hakem = this.seatAfter(hakem);
         handNum++;
       }
     }
@@ -588,9 +625,11 @@ export class HokmEngine {
     gap: number,
     tok: number
   ) {
+    const ring = this.ring();
+    const si = Math.max(0, ring.indexOf(startSeat));
     for (let r = 0; r < rounds; r++) {
-      for (let k = 0; k < 4; k++) {
-        const seat = (((startSeat + k) % 4) as Seat);
+      for (let k = 0; k < ring.length; k++) {
+        const seat = ring[(si + k) % ring.length] as Seat;
         this.hands[seat].push(deck.pop()!);
         this.hands[seat] = sortHand(this.hands[seat], this.trump, this.lowWins);
         this.syncCounts();
@@ -675,9 +714,10 @@ export class HokmEngine {
       const trick: TrickPlay[] = [];
       this.emit({ phase: "turn", trick: [], leader, turn: leader, legalIds: null, collecting: false });
 
-      for (let k = 0; k < 4; k++) {
+      const ringLen = this.players === 2 ? 2 : 4;
+      for (let k = 0; k < ringLen; k++) {
         await this.waitPaused(tok);
-        const seat = (((leader + k) % 4) as Seat);
+        const seat = this.seatAt(leader, k);
         let card: Card;
         if (this.isHuman(seat)) {
           const legal = new Set(legalCards(this.hands[seat], trick).map((c) => c.id));
@@ -691,22 +731,22 @@ export class HokmEngine {
           this.emitFx({ type: "turn", seat });
           await this.delay(480 + Math.random() * 380, tok);
           await this.waitPaused(tok);
-          card = aiChoosePlay(seat, this.hands[seat], trick, this.trump, { lowWins: this.lowWins });
+          card = aiChoosePlay(seat, this.hands[seat], trick, this.trump, { lowWins: this.lowWins, players: this.players });
         }
         this.hands[seat] = this.hands[seat].filter((c) => c.id !== card.id);
         trick.push({ seat, card });
         this.emit({
           trick: [...trick],
-          turn: (((seat + 1) % 4) as Seat),
+          turn: this.seatAfter(seat),
           legalIds: null,
         });
         this.syncCounts();
         this.emitFx({ type: "play", seat, card });
-        if (k < 3) await this.delay(260, tok);
+        if (k < ringLen - 1) await this.delay(260, tok);
       }
 
       const win = winningPlay(trick, this.trump, this.lowWins);
-      const winTeam = teamOf(win.seat);
+      const winTeam = this.teamOfP(win.seat);
       const cut = !!this.trump && win.card.suit === this.trump && trick[0].card.suit !== this.trump;
       tc[winTeam]++;
       seatTricks[win.seat]++;
@@ -740,7 +780,7 @@ export class HokmEngine {
     const winTeam: 0 | 1 = tc[0] >= WIN_TRICKS ? 0 : 1;
     const loserTeam: 0 | 1 = winTeam === 0 ? 1 : 0;
     const shutout = tc[loserTeam] === 0;
-    const hakemWon = winTeam === teamOf(hakem);
+    const hakemWon = winTeam === this.teamOfP(hakem);
     // Hand-based match counting: every won deal registers exactly 1 hand (۵/۷ دسته).
     // Kot / hakem-kot no longer register extra hands — they keep only their gold bonus.
     const pts = 1;
@@ -812,9 +852,10 @@ export class HokmEngine {
     await this.dealRounds(deck, leader0, 13, 24, tok);
 
     // Bidding phase: players bid in turn starting from leader0
-    for (let k = 0; k < 4; k++) {
+    const bidRing = this.players === 2 ? 2 : 4;
+    for (let k = 0; k < bidRing; k++) {
       await this.waitPaused(tok);
-      const seat = (((leader0 + k) % 4) as Seat);
+      const seat = this.seatAt(leader0, k);
       if (this.isHuman(seat)) {
         this.emit({ phase: "bid", turn: seat });
         this.pendingBidSeat = seat;
@@ -841,9 +882,10 @@ export class HokmEngine {
       const trick: TrickPlay[] = [];
       this.emit({ phase: "turn", trick: [], leader, turn: leader, legalIds: null, collecting: false });
 
-      for (let k = 0; k < 4; k++) {
+      const ringLen = this.players === 2 ? 2 : 4;
+      for (let k = 0; k < ringLen; k++) {
         await this.waitPaused(tok);
-        const seat = (((leader + k) % 4) as Seat);
+        const seat = this.seatAt(leader, k);
         const restrictSpadesLead = k === 0 && !spadesBroken;
         let card: Card;
         if (this.isHuman(seat)) {
@@ -862,7 +904,8 @@ export class HokmEngine {
           card = aiChoosePlay(seat, this.hands[seat], trick, "spades", {
             restrictSpadesLead,
             wantZero: bids[seat] === 0 && seatTricks[seat] === 0,
-            partnerNil: bids[partner] === 0 && seatTricks[partner] === 0,
+            partnerNil: this.players === 4 && bids[partner] === 0 && seatTricks[partner] === 0,
+            players: this.players,
           });
         }
         if (card.suit === "spades") spadesBroken = true;
@@ -870,17 +913,17 @@ export class HokmEngine {
         trick.push({ seat, card });
         this.emit({
           trick: [...trick],
-          turn: (((seat + 1) % 4) as Seat),
+          turn: this.seatAfter(seat),
           spadesBroken,
           legalIds: null,
         });
         this.syncCounts();
         this.emitFx({ type: "play", seat, card });
-        if (k < 3) await this.delay(240, tok);
+        if (k < ringLen - 1) await this.delay(240, tok);
       }
 
       const win = winningPlay(trick, "spades", false);
-      const winTeam = teamOf(win.seat);
+      const winTeam = this.teamOfP(win.seat);
       const cut = win.card.suit === "spades" && trick[0].card.suit !== "spades";
       tc[winTeam]++;
       seatTricks[win.seat]++;
@@ -914,11 +957,13 @@ export class HokmEngine {
     // Score Spades hand
     const delta: [number, number] = [0, 0];
     for (const team of [0, 1] as const) {
-      const sA: Seat = team === 0 ? 0 : 1;
-      const sB: Seat = team === 0 ? 2 : 3;
+      /* v95: دونفره — هر تیم فقط یک صندلی دارد (۰ برای ما، ۲ برای حریف روبه‌رو) */
+      const seats: Seat[] = this.players === 2
+        ? [team === 0 ? 0 : 2]
+        : team === 0 ? [0, 2] : [1, 3];
       let teamBid = 0;
       let teamTaken = 0;
-      for (const s of [sA, sB]) {
+      for (const s of seats) {
         const b = bids[s] ?? 0;
         if (b === 0) {
           delta[team] += seatTricks[s] === 0 ? 100 : -100;
@@ -972,7 +1017,7 @@ export class HokmEngine {
     this.lowWins = false;
     this.streak = 0;
 
-    const firstBidder = (((dealer + 1) % 4) as Seat);
+    const firstBidder = this.seatAfter(dealer);
 
     this.emit({
       phase: "dealing",
@@ -1007,9 +1052,10 @@ export class HokmEngine {
 
     // Deal 12 cards to each player; the 4 talah cards stay face down.
     const deck = shuffle(createDeck());
+    const dealRing = this.players === 2 ? 2 : 4;
     for (let r = 0; r < 12; r++) {
-      for (let k = 0; k < 4; k++) {
-        const seat = (((firstBidder + k) % 4) as Seat);
+      for (let k = 0; k < dealRing; k++) {
+        const seat = this.seatAt(firstBidder, k);
         this.hands[seat].push(deck.pop()!);
         this.hands[seat] = sortHand(this.hands[seat], null, false);
         this.syncCounts();
@@ -1019,17 +1065,21 @@ export class HokmEngine {
     }
     for (let i = 0; i < 4; i++) this.talah.push(deck.pop()!);
 
-    /* ————— auction: higher pledge or pass, until 3 consecutive passes ————— */
+    /* ————— auction: higher pledge or pass, until everyone else passes ————— */
     let pledge: number | null = null;
     let pledger: Seat | null = null;
     let passes = 0;
     let idx = 0;
-    while (passes < 3) {
+    /* v95: دونفره — بعد از یک پاس، بازیکن دیگر هم حق پیشنهاد دارد (پاس دوم مزایده را می‌بندد)؛
+       چهارنفره مثل قبل با سه پاس متوالی بسته می‌شود */
+    const passNeeded = this.players === 2 ? 2 : 3;
+    while (passes < passNeeded) {
       await this.waitPaused(tok);
-      const seat = (((firstBidder + idx) % 4) as Seat);
+      const seat = this.seatAt(firstBidder, idx);
       idx++;
       let bid = 0;
-      if (pledge === 330) {
+      const solo = this.players === 2;
+      if (pledge === (solo ? SHELEM_SLAM_2P : 330)) {
         // شلم ends the auction: every other seat passes automatically
         await this.delay(240, tok);
       } else if (this.isHuman(seat)) {
@@ -1040,7 +1090,7 @@ export class HokmEngine {
         this.emit({ phase: "dealing", turn: seat, pledge, pledger });
         await this.delay(430 + Math.random() * 320, tok);
         await this.waitPaused(tok);
-        bid = aiChooseShelemBid(this.hands[seat], pledge);
+        bid = aiChooseShelemBid(this.hands[seat], pledge, solo);
       }
       if (bid > 0 && (pledge === null || bid > pledge)) {
         pledge = bid;
@@ -1113,15 +1163,16 @@ export class HokmEngine {
     const tc: [number, number] = [0, 0];
     const seatTricks: [number, number, number, number] = [0, 0, 0, 0];
     const teamPts: [number, number] = [0, 0];
-    const hakamTeam = teamOf(hakem);
+    const hakamTeam = this.teamOfP(hakem);
 
     for (let t = 0; t < 12; t++) {
       const trick: TrickPlay[] = [];
       this.emit({ phase: "turn", trick: [], leader, turn: leader, legalIds: null, collecting: false });
 
-      for (let k = 0; k < 4; k++) {
+      const ringLen = this.players === 2 ? 2 : 4;
+      for (let k = 0; k < ringLen; k++) {
         await this.waitPaused(tok);
-        const seat = (((leader + k) % 4) as Seat);
+        const seat = this.seatAt(leader, k);
         let card: Card;
         // the very first card of the hand is led by the hakam and must be a trump (it declares حکم)
         const mustTrumpLead = t === 0 && k === 0 && seat === hakem && !!this.trump;
@@ -1140,22 +1191,22 @@ export class HokmEngine {
           this.emitFx({ type: "turn", seat });
           await this.delay(460 + Math.random() * 340, tok);
           await this.waitPaused(tok);
-          card = aiChoosePlay(seat, this.hands[seat], trick, this.trump, { lowWins: false });
+          card = aiChoosePlay(seat, this.hands[seat], trick, this.trump, { lowWins: false, players: this.players });
         }
         this.hands[seat] = this.hands[seat].filter((c) => c.id !== card.id);
         trick.push({ seat, card });
         this.emit({
           trick: [...trick],
-          turn: (((seat + 1) % 4) as Seat),
+          turn: this.seatAfter(seat),
           legalIds: null,
         });
         this.syncCounts();
         this.emitFx({ type: "play", seat, card });
-        if (k < 3) await this.delay(250, tok);
+        if (k < ringLen - 1) await this.delay(250, tok);
       }
 
       const win = winningPlay(trick, this.trump, false);
-      const winTeam = teamOf(win.seat);
+      const winTeam = this.teamOfP(win.seat);
       const cut = win.card.suit === this.trump && trick[0].card.suit !== this.trump;
       tc[winTeam]++;
       seatTricks[win.seat]++;
@@ -1187,20 +1238,23 @@ export class HokmEngine {
       leader = win.seat;
     }
 
-    /* ————— scoring (per fa.wikipedia: collected vs pledged, slam = 330) ————— */
+    /* ————— scoring (per fa.wikipedia: collected vs pledged, slam = شلم) ————— */
     const oppTeam: 0 | 1 = hakamTeam === 0 ? 1 : 0;
     const hakamCollected = talahPts + teamPts[hakamTeam];
-    const isSlam = (pledge ?? 0) >= 330;
-    const pledged = pledge ?? 100;
+    /* v95: دونفره — فقط ۲۸ کارت روی میز است؛ ارزش کل میز از همان دست‌های واقعی جمع‌شده درمی‌آید (در چهارنفره دقیقاً برابر ۱۶۵ ثابت است) */
+    const boardTotal = talahPts + teamPts[0] + teamPts[1];
+    const slamAt = this.players === 2 ? SHELEM_SLAM_2P : 330;
+    const isSlam = (pledge ?? 0) >= slamAt;
+    const pledged = pledge ?? (this.players === 2 ? SHELEM_MIN_BID_2P : 100);
     const success = isSlam ? tc[hakamTeam] === 12 : hakamCollected >= pledged;
 
     const delta: [number, number] = [0, 0];
     if (success) {
       if (isSlam) {
-        delta[hakamTeam] = 330;
+        delta[hakamTeam] = slamAt;
       } else {
         delta[hakamTeam] = hakamCollected;
-        delta[oppTeam] = SHELEM_BOARD_VALUE - hakamCollected;
+        delta[oppTeam] = boardTotal - hakamCollected;
       }
     } else {
       delta[hakamTeam] = -pledged;
@@ -1279,10 +1333,11 @@ export class HokmEngine {
 }
 
 /** Rotate an fx event so a remote viewer (whose seat is rotated to 0) sees correct seats/teams. */
-export function rotateFx(e: FxEvent, guestSeat: Seat): FxEvent {
+export function rotateFx(e: FxEvent, guestSeat: Seat, players: 2 | 4 = 4): FxEvent {
   const r = (4 - guestSeat) % 4;
   const rot = (x: Seat): Seat => ((x + r) % 4) as Seat;
-  const swap = r % 2 === 1;
+  /* v95: دونفره — مهمان همیشه حریف میزبان است و تیم‌ها در نمای او برعکس می‌شوند */
+  const swap = r % 2 === 1 || players === 2;
   const team = (t: 0 | 1): 0 | 1 => (swap ? (t === 0 ? 1 : 0) : t);
   switch (e.type) {
     case "play": return { ...e, seat: rot(e.seat) };

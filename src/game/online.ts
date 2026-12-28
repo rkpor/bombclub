@@ -439,11 +439,14 @@ export interface OnlineDeps {
   onPeerChat(text: string, fromName: string): void;
 }
 
+/* v95: دونفرهٔ واقعی — مهمانِ میز دونفره روی صندلی ۲ (روبه‌روی میزبان) می‌نشیند؛
+   میزهای «هم‌تیمی» (۲ انسان + ۲ ربات) مثل قبل از صندلی ۲ استفاده می‌کنند و میزهای ۴نفره از ۱ و ۲ و ۳ */
 const seatPlan = (room: NetRoom): Seat[] =>
-  room.game === "backgammon" ? [1] : room.humans === 4 ? [1, 2, 3] : room.role === "partner" ? [2] : [1];
+  room.game === "backgammon" ? [1] : room.humans === 4 ? [1, 2, 3] : [2];
 
+/* دونفرهٔ واقعی (دو انسان، بدون ربات): هر بازیکن یک تیم است — صندلی ۲ حریف میزبان است */
 const teamOfSeat = (room: NetRoom, seat: Seat): 0 | 1 =>
-  room.game === "backgammon" ? (seat === 0 ? 0 : 1) : teamOf(seat);
+  room.game === "backgammon" || isOpponentTable(room) ? (seat === 0 ? 0 : 1) : teamOf(seat);
 
 export type RoomConfig = Omit<NetRoom, "code" | "hostName"> & { code?: string };
 
@@ -579,7 +582,10 @@ export class OnlineController {
         this.bg.startMatch(this.deps.hostName, room.hands || null);
       } else {
         for (const g of ready) this.hokm.addRemoteSeat(g.seat);
-        this.hokm.startMatch(this.deps.hostName, room.game, room.hands || null);
+        /* v95: دونفرهٔ واقعی — میز دو انسانیِ «حریف» موتور دونفره را روشن می‌کند؛
+           میز «هم‌تیمی» (دوست = یار) چهارنفره با دو ربات می‌ماند */
+        const enginePlayers: 2 | 4 = room.humans === 2 && room.role === "opponent" ? 2 : 4;
+        this.hokm.startMatch(this.deps.hostName, room.game, room.hands || null, undefined, enginePlayers);
       }
     } catch (e) { console.error(e); }
     this.patch({ phase: "live", players, started: true });
@@ -596,7 +602,10 @@ export class OnlineController {
   relayFx(g: "hk" | "bg", e: unknown) {
     if (!this.hosting()) return;
     if (g === "bg") { this.peer.send({ t: "fx", g, e }); return; }
-    for (const [key, guest] of this.guests) this.peer.send({ t: "fx", g, e: rotateFx(e as FxEvent, guest.seat) }, key);
+    for (const [key, guest] of this.guests) {
+      const nPlayers: 2 | 4 = this.state.room?.humans === 2 && this.state.room?.role === "opponent" ? 2 : 4;
+      this.peer.send({ t: "fx", g, e: rotateFx(e as FxEvent, guest.seat, nPlayers) }, key);
+    }
   }
 
   /** the authoritative engine decided the match */

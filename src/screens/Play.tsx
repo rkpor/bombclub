@@ -365,6 +365,10 @@ export default function PlayScreen() {
   const matchStartRef = useRef(0);
   const hokmLenRef = useRef<5 | 7>(hokmLen);
   hokmLenRef.current = hokmLen;
+  /* ————— v95: تعداد بازیکن بازی‌های کارتی — دونفرهٔ واقعی (شما + یک حریف روبه‌رو، بدون ربات) یا چهارنفره ————— */
+  const [playersCount, setPlayersCount] = useState<2 | 4>(2);
+  const playersCountRef = useRef<2 | 4>(playersCount);
+  playersCountRef.current = playersCount;
   const toastShown = useRef<Set<string>>(new Set());
 
   // In-game chat & mute
@@ -834,7 +838,9 @@ export default function PlayScreen() {
     (trigger: ChatTrigger, preferredSeat?: Seat) => {
       if (chatMutedRef.current) return;
       const m = modeRef.current;
-      const all: Seat[] = m === "backgammon" ? [1] : [1, 2, 3];
+      /* v95: دونفره — تنها ربات روی صندلی ۲ (حریف روبه‌رو) است */
+      const duo = snapRef.current?.players === 2;
+      const all: Seat[] = m === "backgammon" ? [1] : duo ? [2] : [1, 2, 3];
       const st = netRef.current;
       const humans = st && st.phase === "live" ? humansInView(st.role, st.mySeat, st.players, st.room?.game).map((h) => h.seat) : [];
       const seats: Seat[] = all.filter((x) => !humans.includes(x));
@@ -1495,7 +1501,8 @@ export default function PlayScreen() {
         bg.startMatch(clean, null);
         window.setTimeout(() => triggerBotChat("greet", 1), 1100);
       } else {
-        hokm.startMatch(clean, targetMode as TrickMode, null, targetMode === "hokm" ? hokmLenRef.current : undefined);
+        /* v95: دونفرهٔ واقعی — موتور فقط صندلی ۰ و ۲ را زنده می‌کند؛ بدون هیچ رباتی */
+        hokm.startMatch(clean, targetMode as TrickMode, null, targetMode === "hokm" ? hokmLenRef.current : undefined, playersCountRef.current);
         window.setTimeout(() => triggerBotChat("greet", 2), 1100);
       }
     },
@@ -2159,7 +2166,8 @@ export default function PlayScreen() {
     }
     /* v35: گیت سلامت — صف بازی سریع هم انرژی می‌خواهد */
     if (!healthGate()) return;
-    const g = game === "shelem" && size === 2 ? "hokm" : game === "backgammon" && size === 4 ? "hokm" : game;
+    /* v95: شلم دونفره هم واقعی است — دیگر به حکم هدایت نمی‌شود؛ فقط نرد ۴نفره معنی ندارد */
+    const g = game === "backgammon" && size === 4 ? "hokm" : game;
     setHubTab("quick");
     setOnlineOpen(true);
     queueRef.current?.leave();
@@ -2226,6 +2234,11 @@ export default function PlayScreen() {
   };
 
   const spadesTeamBid = (team: 0 | 1) => {
+    /* v95: دونفره — هر تیم فقط یک بید دارد (صندلی ۰ ما، صندلی ۲ حریف) */
+    if (snap.players === 2) {
+      const a = snap.bids[team === 0 ? 0 : 2];
+      return a === null ? "—" : String(a);
+    }
     const a = snap.bids[team === 0 ? 0 : 1];
     const b = snap.bids[team === 0 ? 2 : 3];
     if (a === null && b === null) return "—";
@@ -2233,11 +2246,12 @@ export default function PlayScreen() {
   };
 
   const chatPlayers = useMemo(() => {
-    const seats: Seat[] = isBg ? [1] : [1, 2, 3];
+    const seats: Seat[] = isBg ? [1] : snap.players === 2 ? [2] : [1, 2, 3];
     return seats.map((s) => ({ seat: s, name: seatName(s, seatNames) }));
-  }, [isBg, seatNames]);
+  }, [isBg, seatNames, snap.players]);
 
-  const opp1Name = seatName(1, seatNames);
+  /* v95: دونفره — نام حریف از صندلی ۲ می‌آید، نه صندلی خالی ۱ */
+  const opp1Name = seatName(!isBg && snap.players === 2 ? 2 : 1, seatNames);
   const opp1Init = seatInitials[1] ?? (isFa ? "ا" : "E");
   /* ————— v65: رنگ میز آنلاین — میزِ خریداری‌شدهٔ میزبان برای همهٔ حاضران اعمال می‌شود ————— */
   const matchTableTheme = netRoomLive?.tableTheme;
@@ -2385,7 +2399,7 @@ export default function PlayScreen() {
                       </span>
                       {snap.mode === "shelem" && snap.pledge !== null && (
                         <span className="chip pledge-chip">
-                          {t("تعهد", "Pledge")}: <b dir="ltr">{snap.pledge === 330 ? t("شلم", "Shelem") : fmtNum(snap.pledge)}</b>
+                          {t("تعهد", "Pledge")}: <b dir="ltr">{snap.pledge >= (snap.players === 2 ? 120 : 330) ? t("شلم", "Shelem") : fmtNum(snap.pledge)}</b>
                         </span>
                       )}
                     </div>
@@ -2470,10 +2484,10 @@ export default function PlayScreen() {
               />
             )}
 
-            {/* ——— 4-player card board (Hokm / Spades) ——— */}
+            {/* ——— card board (Hokm / Spades / Shelem) — 4p: سه حریف · v95 دونفره: فقط حریف روبه‌رو ——— */}
             {inGame && !isBg && (
               <>
-                {OPP.map((m) => {
+                {OPP.filter((m) => snap.players === 4 || m.seat === 2).map((m) => {
                   const count = snap.oppCounts[m.seat - 1];
                   const active = snap.phase === "turn" && snap.turn === m.seat && !snap.paused;
                   const seatBid = snap.mode === "spades" ? snap.bids[m.seat] : null;
@@ -2514,7 +2528,7 @@ export default function PlayScreen() {
                         </span>
                         <span className="nm">
                           {pName}
-                          <small>{isMutedSeat ? t("میوت", "Muted") : humanSeats.has(m.seat) ? t("آنلاین", "Online") : t(m.role, m.roleEn)}</small>
+                          <small>{isMutedSeat ? t("میوت", "Muted") : humanSeats.has(m.seat) ? t("آنلاین", "Online") : m.seat === 2 && snap.players === 2 ? t("حریف شما", "Opponent") : t(m.role, m.roleEn)}</small>
                         </span>
                         {active && <span className="think"><i /><i /><i /></span>}
                         <span className="cnt">{count}</span>
@@ -2689,6 +2703,7 @@ export default function PlayScreen() {
           <ShelemBidPicker
             hand={snap.playerHand}
             pledge={snap.pledge}
+            players={snap.players}
             onPick={(b) => {
               sfx.click();
               actBid(b);
@@ -2846,8 +2861,29 @@ export default function PlayScreen() {
             </div>
             <h2 className="mt-4 text-[24px] font-extrabold">{t(MODE_MAP[mode].title, MODE_EN[mode].title)}</h2>
             <p className="mt-1 text-[12.5px] leading-relaxed text-white/55">{t(MODE_MAP[mode].desc, MODE_EN[mode].desc)}</p>
+            {mode !== "backgammon" && (
+              <div className="mt-3">
+                <div className="mb-1.5 text-[11px] font-bold text-white/45">{t("تعداد بازیکن", "Players")}</div>
+                <div className="flex justify-center gap-2">
+                  {([2, 4] as const).map((n) => (
+                    <button
+                      key={n}
+                      onClick={() => { sfx.click(); setPlayersCount(n); }}
+                      className={`h-10 rounded-full px-5 text-[13.5px] font-bold transition ${playersCount === n ? 'btn-primary' : 'glass-lite text-white/70'}`}
+                    >
+                      {n === 2 ? t("۲ نفره — شما و حریف", "2 players — you vs rival") : t("۴ نفره — تیمی", "4 players — teams")}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11px] leading-snug text-white/40">
+                  {playersCount === 2
+                    ? t("میز دونفرهٔ واقعی — فقط شما و یک حریف روبه‌رو، بدون ربات.", "True 2-player table — just you and one opponent facing you, no bots.")
+                    : t("میز چهارنفرهٔ تیمی — شما و یارت در برابر دو حریف.", "Team 4-player table — you and your partner against two rivals.")}
+                </p>
+              </div>
+            )}
             {mode === "hokm" && (
-              <div className="mt-4 flex justify-center gap-2">
+              <div className="mt-3 flex justify-center gap-2">
                 {([5, 7] as const).map((n) => (
                   <button
                     key={n}
