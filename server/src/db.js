@@ -1,0 +1,166 @@
+/* ————————————————— پایگاه دادهٔ دائمی JSON (بدون وابستگی) (v92) —————————————————
+   ذخیره‌سازی پایدار روی دیسک: data/db.json با نوشتن اتمی (tmp + rename) و
+   debounce. هیچ دادهٔ نمونه‌ای در ابتدای کار ساخته نمی‌شود — کلاب واقعاً خالی
+   شروع می‌کند و با ورود کاربران واقعی تلگرام پر می‌شود. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { CONFIG } from './config.js';
+
+const DB_FILE = path.join(CONFIG.dataDir, 'db.json');
+const BACKUP_KEEP = 5;
+
+const DEFAULT_CONFIG = {
+  tickerEnabled: true,
+  shopOpen: true,
+  chatEnabled: true,
+  roomsEnabled: true,
+  vipPriceCoins: 2500,
+  coinPerWin: 100,
+  coinPerDraw: 40,
+};
+
+function emptyState() {
+  return {
+    meta: { createdAt: Date.now(), version: CONFIG.version },
+    /** کاربران — کلید: شناسهٔ پایدار («tg-<id>» تلگرام یا «w-<hash>» وب/مهمان) */
+    users: {},
+    /** پیام‌ها: kind=ticker (نوار کادر) یا kind=chat (چت روم‌ها) */
+    messages: [],
+    /** میزهای باشگاه آنلاین */
+    rooms: {},
+    /** v93: درخواست‌های دوستی واقعی — { id, from, to, via, ts } */
+    buddyReqs: [],
+    /** v93: یال‌های دوستی واقعی — { a, b, since, via } */
+    buddyEdges: [],
+    /** v93: یال‌های دنبال‌کردن واقعی — { follower, target, ts } */
+    followEdges: [],
+    config: { ...DEFAULT_CONFIG },
+  };
+}
+
+let state = emptyState();
+let saveTimer = null;
+let dirty = false;
+
+function load() {
+  try {
+    fs.mkdirSync(CONFIG.dataDir, { recursive: true });
+    if (fs.existsSync(DB_FILE)) {
+      const raw = fs.readFileSync(DB_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      state = {
+        ...emptyState(),
+        ...parsed,
+        meta: { ...emptyState().meta, ...(parsed.meta || {}) },
+        users: parsed.users && typeof parsed.users === 'object' ? parsed.users : {},
+        messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+        rooms: parsed.rooms && typeof parsed.rooms === 'object' ? parsed.rooms : {},
+        buddyReqs: Array.isArray(parsed.buddyReqs) ? parsed.buddyReqs : [],
+        buddyEdges: Array.isArray(parsed.buddyEdges) ? parsed.buddyEdges : [],
+        followEdges: Array.isArray(parsed.followEdges) ? parsed.followEdges : [],
+        config: { ...DEFAULT_CONFIG, ...(parsed.config || {}) },
+      };
+    }
+  } catch (e) {
+    /* فایل خراب — از پشتیبان بازیابی یا شروع تازه با هشدار */
+    console.error('[db] load failed:', e.message);
+    state = emptyState();
+  }
+}
+
+function writeNow() {
+  try {
+    fs.mkdirSync(CONFIG.dataDir, { recursive: true });
+    const tmp = `${DB_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(state, null, 1), 'utf8');
+    /* پشتیبان چرخشی سبک قبل از جایگزینی */
+    try {
+      if (fs.existsSync(DB_FILE)) {
+        fs.copyFileSync(DB_FILE, `${DB_FILE}.bak`);
+      }
+    } catch { /* پشتیبان اختیاری است */ }
+    fs.renameSync(tmp, DB_FILE);
+    dirty = false;
+  } catch (e) {
+    console.error('[db] save failed:', e.message);
+  }
+}
+
+function scheduleSave() {
+  dirty = true;
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    if (dirty) writeNow();
+  }, 300);
+}
+
+export const db = {
+  load,
+  get state() {
+    return state;
+  },
+  saveNow: writeNow,
+  save: scheduleSave,
+  config() {
+    return state.config;
+  },
+  setConfig(patch) {
+    for (const [k, v] of Object.entries(patch || {})) {
+      if (k in state.config && (typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string')) {
+        state.config[k] = v;
+      }
+    }
+    scheduleSave();
+    return state.config;
+  },
+  /* ————— کاربران ————— */
+  getUser(id) {
+    return state.users[id] || null;
+  },
+  allUsers() {
+    return Object.values(state.users);
+  },
+  upsertUser(user) {
+    state.users[user.id] = user;
+    scheduleSave();
+    return user;
+  },
+  /* ————— پیام‌ها ————— */
+  addMessage(msg) {
+    state.messages.push(msg);
+    /* سقف نگهداری: ۲۰۰۰ پیام آخر (ticker + chat) */
+    if (state.messages.length > 2000) state.messages = state.messages.slice(-2000);
+    scheduleSave();
+    return msg;
+  },
+  /* ————— میزها ————— */
+  sweepRooms(maxIdleMs = 2 * 60_000) {
+    const now = Date.now();
+    let changed = false;
+    for (const id of Object.keys(state.rooms)) {
+      const room = state.rooms[id];
+      const anyAlive = (room.members || []).some((m) => now - (m.lastSeen || 0) < maxIdleMs);
+      if (!anyAlive && !room.closed) {
+        room.closed = true;
+        room.closedAt = now;
+        changed = true;
+      }
+      if (room.closed && now - (room.closedAt || now) > 10 * 60_000) {
+        delete state.rooms[id];
+        changed = true;
+      }
+    }
+    if (changed) scheduleSave();
+  },
+};
+
+/* پاک‌سازی دوره‌ای + ذخیرهٔ اطمینان هنگام خاموشی */
+setInterval(() => {
+  try {
+    db.sweepRooms();
+    if (dirty) writeNow();
+  } catch { /* noop */ }
+}, 30_000).unref?.();
+process.on('SIGINT', () => { if (dirty) writeNow(); process.exit(0); });
+process.on('SIGTERM', () => { if (dirty) writeNow(); process.exit(0); });

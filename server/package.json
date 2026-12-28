@@ -1,0 +1,7 @@
+{
+  "name": "bombclub-server",
+  "private": true,
+  "type": "module",
+  "description": "BombClub real backend — Telegram initData validation, ADMIN_ID gate, persistent JSON store (v93)",
+  "main": "src/server.js"
+}

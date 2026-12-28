@@ -1,0 +1,38 @@
+{
+ "f1-superadmin": {
+  "hole_cx": 0.5,
+  "hole_cy": 0.3843,
+  "hole_d_w": 0.63,
+  "aspect": 0.9808
+ },
+ "f2-admin": {
+  "hole_cx": 0.5174,
+  "hole_cy": 0.4564,
+  "hole_d_w": 0.6002,
+  "aspect": 0.973
+ },
+ "f3-official": {
+  "hole_cx": 0.5,
+  "hole_cy": 0.505,
+  "hole_d_w": 0.6552,
+  "aspect": 0.9496
+ },
+ "f4-manger": {
+  "hole_cx": 0.4979,
+  "hole_cy": 0.3754,
+  "hole_d_w": 0.507,
+  "aspect": 0.856
+ },
+ "f5-wave": {
+  "hole_cx": 0.5,
+  "hole_cy": 0.5,
+  "hole_d_w": 0.671,
+  "aspect": 0.9725
+ },
+ "f6-champion": {
+  "hole_cx": 0.4953,
+  "hole_cy": 0.4948,
+  "hole_d_w": 0.5024,
+  "aspect": 1.0
+ }
+}

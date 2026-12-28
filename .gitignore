@@ -1,0 +1,23 @@
+# BombClub — git ignore
+# توکن ربات و تنظیمات خصوصی هرگز نباید در گیت قرار بگیرند
+.env
+.env.*
+!.env.example
+
+# وابستگی‌ها
+node_modules/
+server/node_modules/
+
+# دادهٔ واقعی کلاب — هرگز در گیت نیست
+server/data/
+server/data-test/
+server/data-probe/
+*.db
+
+# خروجی بیلد
+dist/
+
+# لاگ‌ها و فایل‌های سیستم
+*.log
+.DS_Store
+Thumbs.db

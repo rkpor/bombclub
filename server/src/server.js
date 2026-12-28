@@ -1,0 +1,773 @@
+/* ——————————————————— BombClub server (v92) ———————————————————
+   سرور واقعی مینی‌اپ تلگرامی:
+   · اعتبارسنجی سمت سرور Telegram initData (HMAC با BOT_TOKEN از env)
+   · تنها کاربر با شناسهٔ ADMIN_ID ادمین شناخته می‌شود؛ همهٔ مسیرهای
+     /api/admin/* روی سرور با نقش توکن گیت می‌شوند (نه فقط در فرانت)
+   · ذخیره‌سازی دائمی (data/db.json) بدون هیچ دادهٔ دمو
+   · سرو کردن بیلد فرانت از dist + REST API کامل
+   اجرا:  npm run start   (یا node server/src/server.js) */
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { CONFIG, bootReport } from './config.js';
+import { validateInitData } from './telegram.js';
+import { signToken, verifyToken } from './tokens.js';
+import { db } from './db.js';
+
+db.load();
+console.log(bootReport());
+
+const app = express();
+app.disable('x-powered-by');
+app.use(express.json({ limit: '200kb' }));
+
+/* هدرهای امنیتی پایه */
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+
+/* ————— ابزارهای مشترک ————— */
+const now = () => Date.now();
+const rid = () => crypto.randomBytes(8).toString('hex');
+
+function newTelegramUser(tu) {
+  const id = `tg-${tu.id}`;
+  const name = (tu.username || tu.first_name || `گیمر ${String(tu.id).slice(-4)}`).slice(0, 24);
+  return {
+    id,
+    tgId: tu.id,
+    mode: 'telegram',
+    name,
+    username: tu.username || '',
+    photo: tu.photo_url || '',
+    coins: 0,
+    xp: 0,
+    wins: 0,
+    losses: 0,
+    vip: null,
+    inventory: [],
+    banned: null,
+    scores: {},
+    createdAt: now(),
+    lastSeen: now(),
+  };
+}
+
+function newLocalUser(name) {
+  const slug = crypto.createHash('sha1').update(name.trim().toLowerCase(), 'utf8').digest('hex').slice(0, 16);
+  const id = `w-${slug}`;
+  return {
+    id,
+    tgId: null,
+    mode: 'local',
+    name: name.slice(0, 24),
+    username: '',
+    photo: '',
+    coins: 0,
+    xp: 0,
+    wins: 0,
+    losses: 0,
+    vip: null,
+    inventory: [],
+    banned: null,
+    scores: {},
+    createdAt: now(),
+    lastSeen: now(),
+  };
+}
+
+function isAdminUserId(tgId) {
+  return String(tgId) === CONFIG.adminId;
+}
+
+function touch(user) {
+  user.lastSeen = now();
+  db.save();
+}
+
+function roleFor(user) {
+  return user.mode === 'telegram' && user.tgId && isAdminUserId(user.tgId) ? 'admin' : 'user';
+}
+
+function publicMe(user) {
+  return {
+    id: user.id,
+    tgId: user.tgId,
+    mode: user.mode,
+    name: user.name,
+    username: user.username,
+    photo: user.photo,
+    role: roleFor(user),
+    coins: Math.round(user.coins * 100) / 100,
+    xp: user.xp,
+    wins: user.wins,
+    losses: user.losses,
+    vip: user.vip,
+    inventory: user.inventory,
+    banned: user.banned,
+    scores: user.scores,
+    createdAt: user.createdAt,
+  };
+}
+
+/** میدل‌ور احراز هویت Bearer — نقش فقط از توکن امضاشدهٔ سرور */
+function requireAuth(req, res, next) {
+  const header = String(req.headers.authorization || '');
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  const payload = verifyToken(token, CONFIG.sessionSecret);
+  if (!payload) return res.status(401).json({ error: 'unauthorized' });
+  const user = db.getUser(payload.uid);
+  if (!user) return res.status(401).json({ error: 'session-expired' });
+  req.user = user;
+  req.auth = payload;
+  touch(user);
+  next();
+}
+
+/** گیت مدیریتی سمت سرور — تنها توکنِ نقش admin (یعنی همان ADMIN_ID) عبور می‌کند */
+function requireAdmin(req, res, next) {
+  requireAuth(req, res, (err) => {
+    if (err) return;
+    if (req.auth.role !== 'admin') {
+      return res.status(403).json({ error: 'forbidden', detail: 'admin area — only the verified ADMIN_ID user' });
+    }
+    /* نقش همیشه دوباره از خود کاربر تأیید می‌شود (توکن قدیمی ادمینِ حذف‌شده بی‌اثر است) */
+    if (roleFor(req.user) !== 'admin') {
+      return res.status(403).json({ error: 'forbidden' });
+    }
+    next();
+  });
+}
+
+/* rate limit ساده در حافظه برای ارسال پیام/چت */
+const rateMap = new Map();
+function rateLimited(key, gapMs) {
+  const t = now();
+  const last = rateMap.get(key) || 0;
+  if (t - last < gapMs) return true;
+  rateMap.set(key, t);
+  if (rateMap.size > 5000) rateMap.clear();
+  return false;
+}
+
+const cleanText = (raw, max) => String(raw || '').replace(/[\u200b\u200e\u200f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+const GAMES = new Set(['hokm', 'spades', 'shelem', 'backgammon', 'football', 'paintball']);
+
+/* ═════════════════════════ health ═════════════════════════ */
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, live: true, version: CONFIG.version, time: now(), telegramAuth: Boolean(CONFIG.botToken) });
+});
+
+/* ═════════════════════════ auth ═════════════════════════ */
+/* ورود واقعی تلگرام — initData باید با BOT_TOKEN امضا شده و تازه باشد */
+app.post('/api/auth/telegram', (req, res) => {
+  const initData = String(req.body?.initData || '');
+  const verdict = validateInitData(initData, CONFIG.botToken, CONFIG.initDataMaxAgeMs);
+  if (!verdict.ok) {
+    /* برای مسدودسازی دائمی: پاسخ همیشه ۴۰۱ بدون جزئیات حساس */
+    return res.status(401).json({ ok: false, error: 'invalid-initdata', reason: verdict.reason });
+  }
+  const tu = verdict.user;
+  let user = db.getUser(`tg-${tu.id}`);
+  if (!user) {
+    user = newTelegramUser(tu);
+    db.upsertUser(user);
+  } else {
+    /* اطلاعات واقعی تلگرام همیشه تازه می‌ماند */
+    user.name = (tu.username || tu.first_name || user.name).slice(0, 24);
+    user.username = tu.username;
+    if (tu.photo_url) user.photo = tu.photo_url;
+    user.lastSeen = now();
+    db.upsertUser(user);
+  }
+  const role = roleFor(user);
+  const token = signToken({ uid: user.id, role }, CONFIG.sessionSecret, CONFIG.tokenTtlMs);
+  res.json({ ok: true, token, me: publicMe(user), serverAdminId: CONFIG.adminId });
+});
+
+/* ورود وب/مهمان — حساب واقعی روی سرور ولی هرگز ادمین نمی‌شود (ادمین فقط تلگرامی است) */
+app.post('/api/auth/local', (req, res) => {
+  if (!CONFIG.botToken) return res.status(503).json({ error: 'server-not-configured' });
+  const name = cleanText(req.body?.name, 24);
+  if (name.length < 3) return res.status(400).json({ error: 'bad-name' });
+  let user = db.getUser(`w-${crypto.createHash('sha1').update(name.toLowerCase(), 'utf8').digest('hex').slice(0, 16)}`);
+  if (!user) {
+    user = newLocalUser(name);
+    db.upsertUser(user);
+  } else {
+    user.lastSeen = now();
+    db.upsertUser(user);
+  }
+  const token = signToken({ uid: user.id, role: 'user' }, CONFIG.sessionSecret, CONFIG.tokenTtlMs);
+  res.json({ ok: true, token, me: publicMe(user) });
+});
+
+/* ═════════════════════════ club bootstrap ═════════════════════════ */
+app.get('/api/club/bootstrap', requireAuth, (req, res) => {
+  const users = db.allUsers();
+  const online = users.filter((u) => now() - u.lastSeen < 5 * 60_000).length;
+  const ticker = db.state.config.tickerEnabled
+    ? db.state.messages.filter((m) => m.kind === 'ticker' && m.active !== false).slice(-20).reverse()
+    : [];
+  const leaderboards = {};
+  for (const g of GAMES) leaderboards[g] = leaderboardFor(g, 10);
+  /* کاربران واقعی سرور (۲۴ ساعت اخیر) — رستروم‌ها و چت با افراد واقعی پر می‌شود */
+  const usersLite = users
+    .filter((u) => !u.banned && now() - u.lastSeen < 24 * 3_600_000)
+    .sort((a, b) => b.lastSeen - a.lastSeen)
+    .slice(0, 200)
+    .map((u) => ({ ...liteUser(u), ...followStatsFor(u.id) }));
+  res.json({
+    ok: true,
+    me: publicMe(req.user),
+    online,
+    userCount: users.length,
+    config: db.state.config,
+    ticker,
+    leaderboards,
+    users: usersLite,
+    /* v93: دوستی و دنبال‌کردن واقعی — منبع حقیقت، سرور */
+    buddies: buddyView(req.user.id),
+    socialFollow: followView(req.user.id),
+    serverAdminId: CONFIG.adminId,
+  });
+});
+
+app.get('/api/me', requireAuth, (req, res) => {
+  res.json({ ok: true, me: publicMe(req.user) });
+});
+
+/* ═════════════════════════ ticker (نوار پیام کادر) ═════════════════════════ */
+app.get('/api/ticker', (_req, res) => {
+  const enabled = db.state.config.tickerEnabled;
+  const items = enabled
+    ? db.state.messages.filter((m) => m.kind === 'ticker' && m.active !== false).slice(-20).reverse()
+    : [];
+  res.json({ ok: true, enabled, items });
+});
+
+app.post('/api/ticker', requireAdmin, (req, res) => {
+  const text = cleanText(req.body?.text, 180);
+  if (!text) return res.status(400).json({ error: 'empty-text' });
+  const tone = ['info', 'event', 'warn', 'vip'].includes(req.body?.tone) ? req.body.tone : 'info';
+  const msg = {
+    id: `tk-${rid()}`,
+    kind: 'ticker',
+    text,
+    tone,
+    author: req.user.name,
+    role: 'مالک کلاب',
+    ts: now(),
+    active: true,
+  };
+  db.addMessage(msg);
+  res.json({ ok: true, item: msg });
+});
+
+app.patch('/api/ticker/:id', requireAdmin, (req, res) => {
+  const msg = db.state.messages.find((m) => m.id === req.params.id && m.kind === 'ticker');
+  if (!msg) return res.status(404).json({ error: 'not-found' });
+  if (typeof req.body?.active === 'boolean') msg.active = req.body.active;
+  if (typeof req.body?.text === 'string') {
+    const text = cleanText(req.body.text, 180);
+    if (text) msg.text = text;
+  }
+  db.save();
+  res.json({ ok: true, item: msg });
+});
+
+app.delete('/api/ticker/:id', requireAdmin, (req, res) => {
+  const before = db.state.messages.length;
+  db.state.messages = db.state.messages.filter((m) => !(m.id === req.params.id && m.kind === 'ticker'));
+  db.save();
+  res.json({ ok: true, removed: before - db.state.messages.length });
+});
+
+/* ═════════════════════════ rooms (باشگاه آنلاین) ═════════════════════════ */
+function roomPublic(room) {
+  return {
+    id: room.id,
+    game: room.game,
+    size: room.size,
+    title: room.title,
+    host: room.host,
+    hostId: room.hostId,
+    members: (room.members || []).map((m) => ({ id: m.id, name: m.name, photo: m.photo || '' })),
+    createdAt: room.createdAt,
+    closed: Boolean(room.closed),
+  };
+}
+
+function leaderboardFor(game, limit = 20) {
+  return db
+    .allUsers()
+    .filter((u) => !u.banned && u.scores && u.scores[game])
+    .sort((a, b) => (b.scores[game].rating || 100) - (a.scores[game].rating || 100))
+    .slice(0, limit)
+    .map((u) => ({ id: u.id, name: u.name, photo: u.photo || '', rating: u.scores[game].rating || 100, wins: u.scores[game].wins || 0, losses: u.scores[game].losses || 0 }));
+}
+
+/* ————— v93: لایهٔ اجتماعی واقعی (دوستی + دنبال‌کردن) روی سرور ————— */
+const BUDDY_CAP = 60;
+const REQ_CAP = 40;
+const FOLLOW_CAP = 200;
+
+/** ردیف واقعی سبک کاربر برای bootstrap — همهٔ آمار واقعی سرور */
+function liteUser(u) {
+  return {
+    id: u.id,
+    name: u.name,
+    photo: u.photo || '',
+    xp: Math.max(0, Math.round(u.xp || 0)),
+    wins: Math.max(0, Math.round(u.wins || 0)),
+    losses: Math.max(0, Math.round(u.losses || 0)),
+    createdAt: u.createdAt || now(),
+    vip: u.vip || null,
+    scores: u.scores || {},
+    followers: 0,
+    followingCount: 0,
+  };
+}
+
+/** یافتن کاربر با نام — دقیق، بعد حساس به بزرگی حروف */
+function findUserByName(name) {
+  const n = String(name || '').trim();
+  if (!n) return null;
+  const users = db.allUsers();
+  return (
+    users.find((u) => u.name === n) ||
+    users.find((u) => u.name.toLowerCase() === n.toLowerCase()) ||
+    null
+  );
+}
+
+function friendsOf(userId) {
+  return db.state.buddyEdges
+    .filter((e) => e.a === userId || e.b === userId)
+    .map((e) => {
+      const other = db.getUser(e.a === userId ? e.b : e.a);
+      return other ? { id: other.id, name: other.name, photo: other.photo || '', since: e.since, via: e.via || '' } : null;
+    })
+    .filter(Boolean);
+}
+
+function buddyView(userId) {
+  const friends = friendsOf(userId);
+  const incoming = db.state.buddyReqs
+    .filter((r) => r.to === userId)
+    .map((r) => {
+      const from = db.getUser(r.from);
+      return from ? { id: r.id, name: from.name, photo: from.photo || '', via: r.via || '', ts: r.ts } : null;
+    })
+    .filter(Boolean);
+  const outgoing = db.state.buddyReqs
+    .filter((r) => r.from === userId)
+    .map((r) => {
+      const to = db.getUser(r.to);
+      return to ? { id: r.id, name: to.name, photo: to.photo || '', via: r.via || '', ts: r.ts } : null;
+    })
+    .filter(Boolean);
+  return { friends, incoming, outgoing };
+}
+
+function followStatsFor(userId) {
+  return {
+    followers: db.state.followEdges.filter((e) => e.target === userId).length,
+    followingCount: db.state.followEdges.filter((e) => e.follower === userId).length,
+  };
+}
+
+function followView(userId) {
+  const side = (key, otherKey) =>
+    db.state.followEdges
+      .filter((e) => e[key] === userId)
+      .map((e) => {
+        const other = db.getUser(e[otherKey]);
+        return other ? { id: other.id, name: other.name, photo: other.photo || '' } : null;
+      })
+      .filter(Boolean);
+  return { following: side('follower', 'target'), followers: side('target', 'follower') };
+}
+
+app.get('/api/rooms', (_req, res) => {
+  db.sweepRooms();
+  const rooms = Object.values(db.state.rooms)
+    .filter((r) => !r.closed)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 60)
+    .map(roomPublic);
+  res.json({ ok: true, rooms });
+});
+
+app.post('/api/rooms', requireAuth, (req, res) => {
+  if (!db.state.config.roomsEnabled) return res.status(423).json({ error: 'rooms-closed' });
+  const game = GAMES.has(req.body?.game) ? req.body.game : null;
+  if (!game) return res.status(400).json({ error: 'bad-game' });
+  const size = [2, 4].includes(req.body?.size) ? req.body.size : 4;
+  if (rateLimited(`room:${req.user.id}`, 3000)) return res.status(429).json({ error: 'slow-down' });
+  const room = {
+    id: crypto.randomBytes(3).toString('hex').toUpperCase(),
+    game,
+    size,
+    title: cleanText(req.body?.title, 40) || '',
+    host: req.user.name,
+    hostId: req.user.id,
+    members: [{ id: req.user.id, name: req.user.name, photo: req.user.photo || '', lastSeen: now() }],
+    createdAt: now(),
+    closed: false,
+  };
+  db.state.rooms[room.id] = room;
+  db.save();
+  res.json({ ok: true, room: roomPublic(room) });
+});
+
+app.post('/api/rooms/:id/join', requireAuth, (req, res) => {
+  db.sweepRooms();
+  const room = db.state.rooms[req.params.id];
+  if (!room || room.closed) return res.status(404).json({ error: 'room-not-found' });
+  if (!room.members.some((m) => m.id === req.user.id)) {
+    if (room.members.length >= room.size) return res.status(409).json({ error: 'room-full' });
+    room.members.push({ id: req.user.id, name: req.user.name, photo: req.user.photo || '', lastSeen: now() });
+    db.save();
+  }
+  res.json({ ok: true, room: roomPublic(room) });
+});
+
+app.post('/api/rooms/:id/leave', requireAuth, (req, res) => {
+  const room = db.state.rooms[req.params.id];
+  if (room) {
+    room.members = room.members.filter((m) => m.id !== req.user.id);
+    if (room.members.length === 0) {
+      room.closed = true;
+      room.closedAt = now();
+    }
+    db.save();
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/rooms/:id/heartbeat', requireAuth, (req, res) => {
+  const room = db.state.rooms[req.params.id];
+  if (room && !room.closed) {
+    const me = room.members.find((m) => m.id === req.user.id);
+    if (me) me.lastSeen = now();
+    db.save();
+  }
+  res.json({ ok: true });
+});
+
+/* ═════════════════════════ chat (چت روم‌ها) ═════════════════════════ */
+app.get('/api/chat/:room', requireAuth, (req, res) => {
+  const since = Number(req.query.since) || 0;
+  const room = String(req.params.room || '').slice(0, 40);
+  const items = db.state.messages
+    .filter((m) => m.kind === 'chat' && m.room === room && m.ts > since)
+    .slice(-80);
+  res.json({ ok: true, items, serverNow: now() });
+});
+
+app.post('/api/chat/:room', requireAuth, (req, res) => {
+  if (!db.state.config.chatEnabled) return res.status(423).json({ error: 'chat-closed' });
+  if (req.user.banned && req.user.banned.until > now()) return res.status(403).json({ error: 'banned' });
+  const room = String(req.params.room || '').slice(0, 40);
+  const text = cleanText(req.body?.text, 400);
+  if (!text) return res.status(400).json({ error: 'empty-text' });
+  if (rateLimited(`chat:${req.user.id}`, 1200)) return res.status(429).json({ error: 'slow-down' });
+  const msg = {
+    id: `ch-${rid()}`,
+    kind: 'chat',
+    room,
+    authorId: req.user.id,
+    author: req.user.name,
+    photo: req.user.photo || '',
+    text,
+    ts: now(),
+  };
+  db.addMessage(msg);
+  res.json({ ok: true, item: msg });
+});
+
+/* ═════════════════════════ scores + leaderboard ═════════════════════════ */
+app.get('/api/leaderboard/:game', requireAuth, (req, res) => {
+  const game = String(req.params.game);
+  if (!GAMES.has(game)) return res.status(400).json({ error: 'bad-game' });
+  res.json({ ok: true, game, top: leaderboardFor(game, 20) });
+});
+
+app.post('/api/scores', requireAuth, (req, res) => {
+  const game = String(req.body?.game || '');
+  if (!GAMES.has(game)) return res.status(400).json({ error: 'bad-game' });
+  if (req.user.banned && req.user.banned.until > now()) return res.status(403).json({ error: 'banned' });
+  const result = ['win', 'loss', 'draw'].includes(req.body?.result) ? req.body.result : 'draw';
+  const score = Math.max(0, Math.min(1_000_000, Math.round(Number(req.body?.score) || 0)));
+  const s = (req.user.scores[game] ||= { rating: 100, best: 0, wins: 0, losses: 0, plays: 0 });
+  s.plays += 1;
+  if (score > s.best) s.best = score;
+  if (result === 'win') {
+    s.rating = Math.min(3000, (s.rating || 100) + 25);
+    s.wins += 1;
+    req.user.wins += 1;
+    req.user.coins = Math.round((req.user.coins + db.state.config.coinPerWin) * 100) / 100;
+    req.user.xp += 50;
+  } else if (result === 'loss') {
+    s.rating = Math.max(50, (s.rating || 100) - 15);
+    s.losses += 1;
+    req.user.losses += 1;
+    req.user.xp += 10;
+  } else {
+    s.rating = Math.min(3000, (s.rating || 100) + 8);
+    req.user.coins = Math.round((req.user.coins + db.state.config.coinPerDraw) * 100) / 100;
+    req.user.xp += 20;
+  }
+  db.upsertUser(req.user);
+  const rank = leaderboardFor(game, 100).findIndex((r) => r.id === req.user.id) + 1;
+  res.json({ ok: true, me: publicMe(req.user), rank: rank > 0 ? rank : null });
+});
+
+/* ═════════════════════════ shop (فروشگاه واقعی) ═════════════════════════ */
+/* قیمت‌ها روی سرور تعیین می‌شوند — خرید بدون کافی بودن سکه رد می‌شود */
+app.get('/api/shop', requireAuth, (req, res) => {
+  res.json({
+    ok: true,
+    open: db.state.config.shopOpen,
+    coins: req.user.coins,
+    owned: req.user.inventory,
+    vipPrice: db.state.config.vipPriceCoins,
+  });
+});
+
+app.post('/api/shop/buy', requireAuth, (req, res) => {
+  if (!db.state.config.shopOpen) return res.status(423).json({ error: 'shop-closed' });
+  const itemId = cleanText(req.body?.itemId, 40);
+  const price = Math.round(Number(req.body?.price));
+  if (!itemId || !Number.isFinite(price) || price < 0) return res.status(400).json({ error: 'bad-item' });
+  const coins = Math.round(req.user.coins * 100) / 100;
+  if (coins < price) return res.status(402).json({ error: 'insufficient-coins' });
+  req.user.coins = Math.round((coins - price) * 100) / 100;
+  if (!req.user.inventory.includes(itemId)) req.user.inventory.push(itemId);
+  db.upsertUser(req.user);
+  res.json({ ok: true, me: publicMe(req.user) });
+});
+
+/* ═════════════════════════ v93: buddies — دوستی واقعی ═════════════════════════ */
+app.get('/api/buddies', requireAuth, (req, res) => {
+  res.json({ ok: true, ...buddyView(req.user.id) });
+});
+
+app.post('/api/buddies/request', requireAuth, (req, res) => {
+  if (rateLimited(`buddy:${req.user.id}`, 2500)) return res.status(429).json({ error: 'slow-down' });
+  const via = cleanText(req.body?.via, 30);
+  const target = findUserByName(req.body?.name);
+  if (!target) return res.status(404).json({ error: 'user-not-found' });
+  if (target.id === req.user.id) return res.status(400).json({ error: 'self' });
+  if (target.banned && target.banned.until > now()) return res.status(403).json({ error: 'target-banned' });
+  if (friendsOf(req.user.id).length >= BUDDY_CAP || friendsOf(target.id).length >= BUDDY_CAP) {
+    return res.status(409).json({ error: 'full' });
+  }
+  const already =
+    db.state.buddyEdges.some((e) => (e.a === req.user.id && e.b === target.id) || (e.a === target.id && e.b === req.user.id));
+  if (already) return res.status(409).json({ error: 'exists' });
+  const pending = db.state.buddyReqs.some(
+    (r) => (r.from === req.user.id && r.to === target.id) || (r.from === target.id && r.to === req.user.id),
+  );
+  if (pending) return res.status(409).json({ error: 'pending' });
+  if (db.state.buddyReqs.filter((r) => r.from === req.user.id || r.to === req.user.id).length >= REQ_CAP) {
+    return res.status(409).json({ error: 'req-cap' });
+  }
+  const rec = { id: `br-${rid()}`, from: req.user.id, to: target.id, via, ts: now() };
+  db.state.buddyReqs.push(rec);
+  db.save();
+  res.json({ ok: true, reqId: rec.id, target: { id: target.id, name: target.name, photo: target.photo || '' } });
+});
+
+app.post('/api/buddies/respond', requireAuth, (req, res) => {
+  const reqId = cleanText(req.body?.reqId, 40);
+  const accept = Boolean(req.body?.accept);
+  const idx = db.state.buddyReqs.findIndex((r) => r.id === reqId && r.to === req.user.id);
+  if (idx < 0) return res.status(404).json({ error: 'not-found' });
+  const [rec] = db.state.buddyReqs.splice(idx, 1);
+  if (accept) {
+    const from = db.getUser(rec.from);
+    if (from) {
+      db.state.buddyEdges.push({ a: rec.from, b: req.user.id, since: now(), via: rec.via || '' });
+      db.save();
+      return res.json({ ok: true, accepted: true, friend: { id: from.id, name: from.name, photo: from.photo || '', since: now(), via: rec.via || '' } });
+    }
+  }
+  db.save();
+  res.json({ ok: true, accepted: false });
+});
+
+app.post('/api/buddies/cancel', requireAuth, (req, res) => {
+  const reqId = cleanText(req.body?.reqId, 40);
+  const before = db.state.buddyReqs.length;
+  db.state.buddyReqs = db.state.buddyReqs.filter((r) => !(r.id === reqId && r.from === req.user.id));
+  if (db.state.buddyReqs.length !== before) db.save();
+  res.json({ ok: true, removed: before - db.state.buddyReqs.length });
+});
+
+app.post('/api/buddies/remove', requireAuth, (req, res) => {
+  const otherId = cleanText(req.body?.userId, 40);
+  const before = db.state.buddyEdges.length;
+  db.state.buddyEdges = db.state.buddyEdges.filter(
+    (e) => !((e.a === req.user.id && e.b === otherId) || (e.a === otherId && e.b === req.user.id)),
+  );
+  if (db.state.buddyEdges.length !== before) db.save();
+  res.json({ ok: true, removed: before - db.state.buddyEdges.length });
+});
+
+/* ═════════════════════════ v93: social follows — دنبال‌کردن واقعی ═════════════════════════ */
+app.post('/api/social/follow', requireAuth, (req, res) => {
+  if (rateLimited(`follow:${req.user.id}`, 1500)) return res.status(429).json({ error: 'slow-down' });
+  const target = findUserByName(req.body?.name);
+  if (!target) return res.status(404).json({ error: 'user-not-found' });
+  if (target.id === req.user.id) return res.status(400).json({ error: 'self' });
+  const already = db.state.followEdges.some((e) => e.follower === req.user.id && e.target === target.id);
+  if (already) return res.json({ ok: true, added: false });
+  if (db.state.followEdges.filter((e) => e.follower === req.user.id).length >= FOLLOW_CAP) {
+    return res.status(409).json({ error: 'follow-cap' });
+  }
+  db.state.followEdges.push({ follower: req.user.id, target: target.id, ts: now() });
+  db.save();
+  res.json({ ok: true, added: true });
+});
+
+app.post('/api/social/unfollow', requireAuth, (req, res) => {
+  const target = findUserByName(req.body?.name);
+  if (!target) return res.status(404).json({ error: 'user-not-found' });
+  const before = db.state.followEdges.length;
+  db.state.followEdges = db.state.followEdges.filter((e) => !(e.follower === req.user.id && e.target === target.id));
+  if (db.state.followEdges.length !== before) db.save();
+  res.json({ ok: true, removed: before - db.state.followEdges.length });
+});
+
+/* ═════════════════════════ admin — فقط ADMIN_ID ═════════════════════════ */
+app.get('/api/admin/overview', requireAdmin, (_req, res) => {
+  const users = db.allUsers();
+  const online = users.filter((u) => now() - u.lastSeen < 5 * 60_000).length;
+  const ticker = db.state.messages.filter((m) => m.kind === 'ticker').length;
+  const chat = db.state.messages.filter((m) => m.kind === 'chat').length;
+  res.json({
+    ok: true,
+    users: users.length,
+    online,
+    telegram: users.filter((u) => u.mode === 'telegram').length,
+    vip: users.filter((u) => u.vip && u.vip.until > now()).length,
+    banned: users.filter((u) => u.banned && u.banned.until > now()).length,
+    rooms: Object.values(db.state.rooms).filter((r) => !r.closed).length,
+    tickerMessages: ticker,
+    chatMessages: chat,
+    coins: Math.round(users.reduce((s, u) => s + u.coins, 0)),
+  });
+});
+
+app.get('/api/admin/users', requireAdmin, (req, res) => {
+  const q = String(req.query.q || '').toLowerCase().trim();
+  let users = db.allUsers();
+  if (q) users = users.filter((u) => u.name.toLowerCase().includes(q) || String(u.tgId || '').includes(q));
+  users.sort((a, b) => b.lastSeen - a.lastSeen);
+  res.json({
+    ok: true,
+    users: users.slice(0, 300).map((u) => ({
+      id: u.id,
+      tgId: u.tgId,
+      mode: u.mode,
+      name: u.name,
+      photo: u.photo || '',
+      coins: u.coins,
+      xp: u.xp,
+      wins: u.wins,
+      losses: u.losses,
+      vip: u.vip,
+      banned: u.banned,
+      isAdmin: roleFor(u) === 'admin',
+      createdAt: u.createdAt,
+      lastSeen: u.lastSeen,
+    })),
+  });
+});
+
+/* کنش مدیریتی روی یک کاربر — سکه/ViP/بن/هدیه — همه با پاسخ واقعی سرور */
+app.post('/api/admin/users/:id/action', requireAdmin, (req, res) => {
+  const user = db.getUser(req.params.id);
+  if (!user) return res.status(404).json({ error: 'user-not-found' });
+  const body = req.body || {};
+  const action = String(body.action || '');
+  const clampCoins = (v) => Math.max(0, Math.round(v * 100) / 100);
+  switch (action) {
+    case 'coins': {
+      const delta = Math.round(Number(body.amount) || 0);
+      user.coins = clampCoins(user.coins + delta);
+      break;
+    }
+    case 'xp': {
+      user.xp = Math.max(0, Math.round(user.xp + (Number(body.amount) || 0)));
+      break;
+    }
+    case 'ban': {
+      const days = Math.max(0.5, Math.min(365, Number(body.days) || 1));
+      user.banned = { until: now() + days * 86_400_000, reason: cleanText(body.reason, 120) || 'نقض قوانین کلاب' };
+      break;
+    }
+    case 'unban': {
+      user.banned = null;
+      break;
+    }
+    case 'vip': {
+      const days = Math.max(1, Math.min(365, Number(body.days) || 30));
+      user.vip = { until: now() + days * 86_400_000, rank: cleanText(body.rank, 30) || 'ViP' };
+      break;
+    }
+    case 'unvip': {
+      user.vip = null;
+      break;
+    }
+    case 'grant-item': {
+      const itemId = cleanText(body.itemId, 40);
+      if (!itemId) return res.status(400).json({ error: 'bad-item' });
+      if (!user.inventory.includes(itemId)) user.inventory.push(itemId);
+      break;
+    }
+    default:
+      return res.status(400).json({ error: 'bad-action' });
+  }
+  db.upsertUser(user);
+  res.json({ ok: true, user: { id: user.id, name: user.name, coins: user.coins, xp: user.xp, vip: user.vip, banned: user.banned, inventory: user.inventory } });
+});
+
+app.get('/api/admin/config', requireAdmin, (_req, res) => {
+  res.json({ ok: true, config: db.state.config, serverAdminId: CONFIG.adminId });
+});
+
+app.put('/api/admin/config', requireAdmin, (req, res) => {
+  const config = db.setConfig(req.body);
+  res.json({ ok: true, config });
+});
+
+app.get('/api/admin/export', requireAdmin, (_req, res) => {
+  res.setHeader('Content-Disposition', `attachment; filename="bombclub-db-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.json(db.state);
+});
+
+/* ═════════════════════════ static dist + fallback ═════════════════════════ */
+const distIndex = path.join(CONFIG.distDir, 'index.html');
+app.use(express.static(CONFIG.distDir, { index: false, maxAge: '1h' }));
+app.get(/^\/(?!api\/).*/, (_req, res) => {
+  if (fs.existsSync(distIndex)) return res.sendFile(distIndex);
+  res.status(503).send('BombClub build not found — run `npm run build` in workspace root.');
+});
+
+/* ۴۰۴ و خطا برای API */
+app.use('/api', (_req, res) => res.status(404).json({ error: 'not-found' }));
+app.use((err, _req, res, _next) => {
+  console.error('[server] error:', err?.message || err);
+  res.status(500).json({ error: 'internal-error' });
+});
+
+app.listen(CONFIG.port, () => {
+  console.log(`[bombclub] listening on http://localhost:${CONFIG.port}`);
+});

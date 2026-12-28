@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e0c22" />
+    <!-- v92: SDK تلگرام به‌صورت پویا و غیرمسدودکننده از lib/telegram.ts تزریق می‌شود تا
+         رویداد load صفحه هرگز روی شبکه منتظر نماند؛ initData از hash لینک همیشه
+         در دسترس است و سمت سرور اعتبارسنجی می‌شود. -->
+    <!-- v52: هارتنینگ امنیتی صفحه — رفرر کمینه و بدون MIME-sniffing (X-Frame-Options فقط با هدر HTTP معتبر است) -->
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+    <meta name="color-scheme" content="dark" />
+    <title>BombClub | مجموعه مینی‌گیم‌های کارتی سه‌بعدی</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Non-blocking font loading: the page must never freeze waiting on fonts (offline-safe) -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Lalezar&family=Nunito:wght@600;700;800;900&family=Vazirmatn:wght@300;400;500;700;900&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Lalezar&family=Nunito:wght@600;700;800;900&family=Vazirmatn:wght@300;400;500;700;900&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <style>
+      /* v64 — Boot splash دیگر یک «صفحهٔ لودینگ» نیست: کاربر خواست صفحات لودینگ اضافه حذف
+         شوند. فقط پس‌زمینهٔ برندِ هم‌رنگ اپ می‌ماند تا فلش سفید نبینیم؛ متن، کارت‌های
+         متحرک و نوار پیشرفت حذف شدند. اگر اپ بالا نیاید boot-err همان‌جا پیام می‌دهد. */
+      html, body { margin: 0; height: 100%; background: #07060f; }
+      #boot-splash {
+        position: fixed; inset: 0; z-index: 999;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        background:
+          radial-gradient(90% 45% at 100% 0%, rgba(109, 40, 217, 0.28), transparent 70%),
+          radial-gradient(80% 40% at 0% 100%, rgba(37, 99, 235, 0.2), transparent 70%),
+          linear-gradient(180deg, #0e0c22 0%, #110e29 45%, #0a0918 100%);
+        font-family: Inter, Vazirmatn, "Segoe UI", Tahoma, sans-serif;
+        direction: rtl;
+      }
+      #boot-err {
+        display: none; max-width: 86vw; margin-top: 8px; padding: 12px 18px;
+        border-radius: 12px; background: rgba(190, 18, 60, 0.18);
+        border: 1px solid rgba(251, 113, 133, 0.45);
+        color: #fda4af; font: 12.5px/2 Vazirmatn, Tahoma, sans-serif; text-align: center;
+      }
+      #boot-err button {
+        margin-top: 4px; font: 700 15px Vazirmatn, Tahoma, sans-serif; color: #fff;
+        background: linear-gradient(135deg, #a855f7 0%, #7c3aed 40%, #6366f1 70%, #3b82f6 100%);
+        border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 6px 26px; cursor: pointer;
+      }
+    </style>
+    <script>
+      /* v54: سپر حافظهٔ مرورگر — شلیک زودتر از همهٔ کدها
+         گزارش کاربر: «The operation is insecure.» در پیش‌نمایش داخل اپ و iOS Safari
+         (جلوگیری از ردیابی / iframe ایزوله / حالت خصوصی سخت‌گیرانه). در این محیط‌ها
+         دسترسی به localStorage و sessionStorage و document.cookie با SecurityError
+         منفجر می‌شود و اپ روی صفحهٔ خطا می‌افتد. راه‌حل ریشه‌ای: قبل از هر کدی یک‌بار
+         هر حافظه را تست می‌کنیم؛ اگر مرورگر مسدودش بود، نسخهٔ حافظه‌ای ( RAM ) جایگزین
+         می‌شود تا اپ همه‌جا بالا بیاید — فقط ماندگاری دائمی خاموش است و چیپ «حالت مهمان»
+         به کاربر هشدار می‌دهد. هیچ‌وقت خودش خطا نمی‌اندازد. */
+      (function () {
+        try {
+          var volatile = false;
+          var mkMem = function () {
+            var m = Object.create(null);
+            return {
+              getItem: function (k) {
+                k = String(k);
+                return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null;
+              },
+              setItem: function (k, v) { m[String(k)] = String(v); },
+              removeItem: function (k) { delete m[String(k)]; },
+              clear: function () { m = Object.create(null); },
+              key: function (i) {
+                var ks = Object.keys(m);
+                return i >= 0 && i < ks.length ? ks[i] : null;
+              },
+              get length() { return Object.keys(m).length; },
+            };
+          };
+          var probe = function (name) {
+            try {
+              var s = window[name];
+              s.setItem("__mc_probe", "1");
+              if (s.getItem("__mc_probe") !== "1") throw new Error("probe-mismatch");
+              s.removeItem("__mc_probe");
+              return true;
+            } catch (e) {
+              volatile = true;
+              return false;
+            }
+          };
+          var install = function (name) {
+            try {
+              Object.defineProperty(window, name, { value: mkMem(), configurable: true });
+            } catch (e) { /* اگر مرورگر اجازهٔ جایگزینی ندهد، لایه‌های try/catch داخلی اپ حفاظ می‌کنند */ }
+          };
+          if (!probe("localStorage")) install("localStorage");
+          if (!probe("sessionStorage")) install("sessionStorage");
+          /* کوکی فقط گارد می‌شود و پرچم نمی‌زند — لایهٔ اختیاری است و در file:// و
+             بعضی مرورگرها نوشتنش بی‌اثر است؛ نبودش حالت مهمان نمی‌سازد */
+          try {
+            document.cookie = "__mc_probe=1;path=/;SameSite=Lax";
+            if (document.cookie.indexOf("__mc_probe=") === -1) throw new Error("cookie-blocked");
+            document.cookie = "__mc_probe=;max-age=0;path=/";
+          } catch (e) {
+            try {
+              Object.defineProperty(document, "cookie", {
+                get: function () { return ""; },
+                set: function () { /* نوشتن کوکی مسدود — بی‌صدا */ },
+                configurable: true,
+              });
+            } catch (e2) { /* noop */ }
+          }
+          if (volatile) window.__bombStorageVolatile = true;
+        } catch (e) { /* هرگز بوت را نمی‌شکند */ }
+      })();
+
+      // If the app never mounts, show the actual error instead of a frozen blank page.
+      window.__hokmMounted = false;
+      window.__hokmBootFail = function (msg) {
+        if (window.__hokmMounted) return;
+        var box = document.getElementById("boot-err");
+        var txt = document.getElementById("boot-err-text");
+        if (box && txt) {
+          box.style.display = "block";
+          txt.textContent = "خطا در اجرای بازی: " + msg;
+        }
+      };
+      window.addEventListener("error", function (ev) {
+        window.__hokmBootFail(ev.message || "خطای ناشناخته");
+      });
+      window.addEventListener("unhandledrejection", function (ev) {
+        window.__hokmBootFail((ev.reason && ev.reason.message) || String(ev.reason));
+      });
+      // v64: اگر اپ دیر برسد (آفلاین / اینترنت خیلی کند) پیام راهنما در همان کادر boot-err می‌نشیند
+      setTimeout(function () {
+        if (!window.__hokmMounted) {
+          var box2 = document.getElementById("boot-err");
+          var txt2 = document.getElementById("boot-err-text");
+          if (box2 && txt2 && !txt2.textContent) {
+            box2.style.display = "block";
+            txt2.textContent = "بارگذاری طول کشیده… اتصال اینترنت را بررسی و صفحه را دوباره باز کنید";
+          }
+        }
+      }, 10000);
+    </script>
+  </head>
+  <body>
+    <div id="root">
+      <div id="boot-splash">
+        <div id="boot-err">
+          <span id="boot-err-text"></span><br />
+          <button onclick="location.reload()">تلاش دوباره</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

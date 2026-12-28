@@ -1,0 +1,34 @@
+# ————————————————— BombClub — Render Blueprint —————————————————
+# انتشار آزمایشی تک‌کلیکی: در داشبورد Render → New → Blueprint
+# این فایل را از مخزن گیت می‌خواند. توکن ربات را در داشبورد وارد می‌کنید
+# و هرگز در این فایل یا هیچ فایل دیگری قرار نمی‌گیرد.
+#
+# نکتهٔ دیسک: پلن رایگان Render دیسک دائمی ندارد؛ داده‌ها (db.json) تا
+# ری‌استارت/دیپلوی بعدی می‌مانند. برای پایداری کامل، پلن paid + disk فعال شود.
+
+services:
+  - type: web
+    name: bombclub
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      # تنها شناسهٔ عددی تلگرامی که ادمین کلاب شناخته می‌شود
+      - key: ADMIN_ID
+        value: "6950307679"
+      # توکن ربات از BotFather — فقط در داشبورد Render وارد شود (Secret File یا Environment)
+      - key: BOT_TOKEN
+        sync: false
+      # کلید امضای نشست‌ها — Render خودش مقدار تصادفی امن می‌سازد
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: NODE_ENV
+        value: production
+    # برای پایداری داده‌ها روی پلن paid این بخش را از کامنت خارج کنید:
+    # disk:
+    #   name: bombclub-data
+    #   mountPath: /var/data/bombclub
+    #   sizeGB: 1
+    # و در داشبورد متغیر DATA_DIR=/var/data/bombclub را بگذارید.
