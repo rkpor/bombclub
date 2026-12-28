@@ -21,6 +21,19 @@ console.log(bootReport());
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '200kb' }));
+/* بارگذاری state از دیتابیس ابری قبل از هر درخواست API + ذخیره قبل از پاسخ */
+app.use('/api', async (req, res, next) => {
+  await db.ensureLoaded();
+  const origEnd = res.end.bind(res);
+  let ended = false;
+  res.end = (...args) => {
+    if (ended) return origEnd(...args);
+    ended = true;
+    db.flushRemote().finally(() => origEnd(...args));
+  };
+  next();
+});
+
 
 /* هدرهای امنیتی پایه */
 app.use((req, res, next) => {

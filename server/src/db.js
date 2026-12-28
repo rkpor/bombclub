@@ -61,6 +61,65 @@ function emitCommit() {
   }
 }
 
+
+/* ————— ذخیره‌سازی ابری (Upstash Redis) —————
+   اگر UPSTASH_REDIS_REST_URL/TOKEN ست باشند، کل state در Redis نگه داشته
+   می‌شود تا روی هاست‌های serverless (Netlify) کاربران پاک نشوند. */
+const REMOTE_URL = String(process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
+const REMOTE_TOKEN = String(process.env.UPSTASH_REDIS_REST_TOKEN || '');
+const REMOTE_KEY = 'bombclub:db';
+let remoteSavePromise = null;
+
+async function remoteCmd(cmd) {
+  const r = await fetch(REMOTE_URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${REMOTE_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(cmd),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `upstash ${r.status}`);
+  return j.result;
+}
+
+function applyParsed(parsed) {
+  state = {
+    ...emptyState(),
+    ...parsed,
+    meta: { ...emptyState().meta, ...(parsed.meta || {}) },
+    users: parsed.users && typeof parsed.users === 'object' ? parsed.users : {},
+    messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+    rooms: parsed.rooms && typeof parsed.rooms === 'object' ? parsed.rooms : {},
+    buddyReqs: Array.isArray(parsed.buddyReqs) ? parsed.buddyReqs : [],
+    buddyEdges: Array.isArray(parsed.buddyEdges) ? parsed.buddyEdges : [],
+    followEdges: Array.isArray(parsed.followEdges) ? parsed.followEdges : [],
+    deposits: Array.isArray(parsed.deposits) ? parsed.deposits : [],
+    config: { ...DEFAULT_CONFIG, ...(parsed.config || {}) },
+  };
+}
+
+async function ensureLoaded() {
+  if (!REMOTE_URL || !REMOTE_TOKEN) return;
+  if (remoteSavePromise) { try { await remoteSavePromise; } catch {} }
+  try {
+    const raw = await remoteCmd(['GET', REMOTE_KEY]);
+    if (raw) applyParsed(JSON.parse(raw));
+  } catch (e) {
+    console.error('[db] remote load failed:', e.message);
+  }
+}
+
+function remoteSave() {
+  if (!REMOTE_URL || !REMOTE_TOKEN) return;
+  const payload = JSON.stringify(state);
+  remoteSavePromise = remoteCmd(['SET', REMOTE_KEY, payload])
+    .then(() => { dirty = false; })
+    .catch((e) => console.error('[db] remote save failed:', e.message));
+}
+
+async function flushRemote() {
+  if (remoteSavePromise) { try { await remoteSavePromise; } catch {} remoteSavePromise = null; }
+}
+
 function load() {
   try {
     fs.mkdirSync(CONFIG.dataDir, { recursive: true });
@@ -109,6 +168,7 @@ function writeNow() {
 
 function scheduleSave() {
   dirty = true;
+  remoteSave();
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
@@ -118,6 +178,8 @@ function scheduleSave() {
 
 export const db = {
   load,
+  ensureLoaded,
+  flushRemote,
   get state() {
     return state;
   },
