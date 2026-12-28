@@ -34,6 +34,9 @@ function emptyState() {
     buddyEdges: [],
     /** v93: یال‌های دنبال‌کردن واقعی — { follower, target, ts } */
     followEdges: [],
+    /** v95: رسیدهای شارژ کیف پول — گلد فقط با تأیید ادمین روی سرور اعمال می‌شود
+     *  { id, userId, userName, currency, payAmount, coins, ref, ts, status, resolvedTs, resolvedBy } */
+    deposits: [],
     config: { ...DEFAULT_CONFIG },
   };
 }
@@ -58,6 +61,7 @@ function load() {
         buddyReqs: Array.isArray(parsed.buddyReqs) ? parsed.buddyReqs : [],
         buddyEdges: Array.isArray(parsed.buddyEdges) ? parsed.buddyEdges : [],
         followEdges: Array.isArray(parsed.followEdges) ? parsed.followEdges : [],
+        deposits: Array.isArray(parsed.deposits) ? parsed.deposits : [],
         config: { ...DEFAULT_CONFIG, ...(parsed.config || {}) },
       };
     }

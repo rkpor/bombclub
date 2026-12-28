@@ -123,6 +123,22 @@ export interface AdminUserRow {
   lastSeen: number;
 }
 
+/** v95: رسید شارژ کیف پول روی سرور — گلد فقط با تأیید ادمین اعمال می‌شود */
+export interface ServerDeposit {
+  id: string;
+  userId: string;
+  userName: string;
+  currency: 'CARD' | 'TRX';
+  payAmount: number;
+  coins: number;
+  ref: string;
+  ts: number;
+  status: 'pending' | 'approved' | 'rejected';
+  resolvedTs?: number;
+  resolvedBy?: string;
+  userCoins?: number;
+}
+
 const TOKEN_KEY = 'bombclub-api-token-v1';
 const readToken = (): string => {
   try {
@@ -288,6 +304,17 @@ export const api = {
   shop: () => request<{ ok: true; open: boolean; coins: number; owned: string[]; vipPrice: number }>('/api/shop'),
   shopBuy: (itemId: string, price: number) =>
     request<{ ok: true; me: ApiMe }>('/api/shop/buy', { method: 'POST', body: JSON.stringify({ itemId, price }) }),
+  /* ————— v95: شارژ کیف پول — رسید ثبت می‌شود، گلد فقط با تأیید ادمین روی سرور ————— */
+  walletDeposit: (body: { currency: 'CARD' | 'TRX'; payAmount: number; coins: number; ref?: string }) =>
+    request<{ ok: true; deposit: ServerDeposit }>('/api/wallet/deposit', { method: 'POST', body: JSON.stringify(body) }),
+  walletDeposits: () => request<{ ok: true; deposits: ServerDeposit[] }>('/api/wallet/deposits'),
+  adminDeposits: (status?: 'pending') =>
+    request<{ ok: true; deposits: ServerDeposit[]; pendingCount: number }>(`/api/admin/deposits${status ? `?status=${status}` : ''}`),
+  adminDepositResolve: (id: string, approve: boolean) =>
+    request<{ ok: true; deposit: ServerDeposit; user: { id: string; name: string; coins: number; xp: number } | null }>(
+      `/api/admin/deposits/${encodeURIComponent(id)}/resolve`,
+      { method: 'POST', body: JSON.stringify({ approve }) },
+    ),
   adminOverview: () => request<Record<string, number> & { ok: true }>('/api/admin/overview'),
   adminUsers: (q?: string) =>
     request<{ ok: true; users: AdminUserRow[] }>(`/api/admin/users${q ? `?q=${encodeURIComponent(q)}` : ''}`),

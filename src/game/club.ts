@@ -19,6 +19,8 @@ export interface DepositRecord {
   coinsAdded: number;
   txHash: string;
   ts: number;
+  /** v95: وضعیت رسید — تا تأیید ادمین هیچ گلدی اعمال نمی‌شود */
+  status?: 'pending' | 'approved' | 'rejected';
 }
 
 export interface ClubProfile {

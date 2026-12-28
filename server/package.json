@@ -1,12 +1,7 @@
 {
   "name": "bombclub-server",
   "private": true,
-  "version": "0.92.0",
   "type": "module",
-  "scripts": {
-    "start": "node src/server.js"
-  },
-  "dependencies": {
-    "express": "4.21.2"
-  }
+  "description": "BombClub real backend — Telegram initData validation, ADMIN_ID gate, admin-only deposit approval, persistent JSON store (v95)",
+  "main": "src/server.js"
 }

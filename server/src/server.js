@@ -645,6 +645,53 @@ app.post('/api/social/unfollow', requireAuth, (req, res) => {
   res.json({ ok: true, removed: before - db.state.followEdges.length });
 });
 
+/* ═════════════════════════ v95: شارژ کیف پول — رسید فقط ثبت می‌شود؛ گلد فقط با تأیید ادمین ═════════════════════════
+   حفرهٔ قدیمی بسته شد: پیش‌تر کلاینت همان لحظهٔ ثبت رسید، سکه را به خودش اضافه می‌کرد.
+   الان تنها منبع حقیقت سرور است:
+     · کاربر رسید را ثبت می‌کند → رکورد pending (هیچ سکه‌ای اضافه نمی‌شود)
+     · تنها کاربر ADMIN_ID با /api/admin/deposits/:id/resolve گلد را اعمال یا رد می‌کند */
+const DEPOSIT_COINS_MAX = 100_000;   /* سقف بمب گلد هر رسید */
+const DEPOSIT_PAY_MAX = 2_000_000_000; /* سقف منطقی مبلغ پرداخت */
+
+app.post('/api/wallet/deposit', requireAuth, (req, res) => {
+  if (rateLimited(`dep:${req.user.id}`, 6000)) return res.status(429).json({ error: 'slow-down' });
+  if (req.user.banned && req.user.banned.until > now()) return res.status(403).json({ error: 'banned' });
+  const currency = req.body?.currency === 'TRX' ? 'TRX' : req.body?.currency === 'CARD' ? 'CARD' : null;
+  const payAmount = Number(req.body?.payAmount);
+  const coins = Math.round(Number(req.body?.coins) * 100) / 100;
+  const ref = cleanText(req.body?.ref, 48);
+  if (!currency) return res.status(400).json({ error: 'bad-currency' });
+  if (!Number.isFinite(payAmount) || payAmount <= 0 || payAmount > DEPOSIT_PAY_MAX) return res.status(400).json({ error: 'bad-amount' });
+  if (!Number.isFinite(coins) || coins <= 0 || coins > DEPOSIT_COINS_MAX) return res.status(400).json({ error: 'bad-coins' });
+  /* سقف روزانه: هر کاربر حداکثر ۲۰ رسید در ۲۴ ساعت */
+  const dayAgo = now() - 86_400_000;
+  const recent = db.state.deposits.filter((d) => d.userId === req.user.id && d.ts > dayAgo).length;
+  if (recent >= 20) return res.status(429).json({ error: 'daily-cap' });
+  const dep = {
+    id: `dp-${rid()}`,
+    userId: req.user.id,
+    userName: req.user.name,
+    currency,
+    payAmount: Math.round(payAmount * 100) / 100,
+    coins,
+    ref,
+    ts: now(),
+    status: 'pending',
+  };
+  db.state.deposits.push(dep);
+  if (db.state.deposits.length > 500) db.state.deposits = db.state.deposits.slice(-500);
+  db.save();
+  res.json({ ok: true, deposit: dep });
+});
+
+app.get('/api/wallet/deposits', requireAuth, (req, res) => {
+  const mine = db.state.deposits
+    .filter((d) => d.userId === req.user.id)
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, 15);
+  res.json({ ok: true, deposits: mine });
+});
+
 /* ═════════════════════════ admin — فقط ADMIN_ID ═════════════════════════ */
 app.get('/api/admin/overview', requireAdmin, (_req, res) => {
   const users = db.allUsers();
@@ -742,6 +789,50 @@ app.post('/api/admin/users/:id/action', requireAdmin, (req, res) => {
 app.get('/api/admin/config', requireAdmin, (_req, res) => {
   res.json({ ok: true, config: db.state.config, serverAdminId: CONFIG.adminId });
 });
+
+/* ————— v95: رسیدهای شارژ کاربران — تنها ادمین می‌تواند گلد را اعمال یا رد کند ————— */
+app.get('/api/admin/deposits', requireAdmin, (req, res) => {
+  const status = String(req.query.status || '');
+  let deps = [...db.state.deposits].sort((a, b) => b.ts - a.ts);
+  if (status === 'pending') deps = deps.filter((d) => d.status === 'pending');
+  deps = deps.slice(0, 250).map((d) => {
+    const u = db.getUser(d.userId);
+    return { ...d, userName: u?.name || d.userName, userCoins: u ? Math.round(u.coins * 100) / 100 : undefined };
+  });
+  res.json({
+    ok: true,
+    deposits: deps,
+    pendingCount: db.state.deposits.filter((d) => d.status === 'pending').length,
+  });
+});
+
+app.post('/api/admin/deposits/:id/resolve', requireAdmin, (req, res) => {
+  const dep = db.state.deposits.find((d) => d.id === req.params.id);
+  if (!dep) return res.status(404).json({ error: 'not-found' });
+  if (dep.status !== 'pending') return res.status(409).json({ error: 'already-resolved', status: dep.status });
+  const approve = Boolean(req.body?.approve);
+  const user = db.getUser(dep.userId);
+  if (approve) {
+    if (user) {
+      /* گلد فقط این‌جا و فقط روی سرور اعمال می‌شود — +۸۰ XP هدیهٔ شارژ (هماهنگ با مسیر آفلاین) */
+      user.coins = Math.round((user.coins + dep.coins) * 100) / 100;
+      user.xp = Math.round(user.xp + 80);
+      db.upsertUser(user);
+    }
+    dep.status = 'approved';
+  } else {
+    dep.status = 'rejected';
+  }
+  dep.resolvedTs = now();
+  dep.resolvedBy = req.auth.uid;
+  db.save();
+  res.json({
+    ok: true,
+    deposit: dep,
+    user: user ? { id: user.id, name: user.name, coins: Math.round(user.coins * 100) / 100, xp: user.xp } : null,
+  });
+});
+
 
 app.put('/api/admin/config', requireAdmin, (req, res) => {
   const config = db.setConfig(req.body);

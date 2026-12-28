@@ -112,7 +112,8 @@ import { badgeTierOf } from "../game/levelBadge";
 import { LevelBadge } from "./LevelBadge";
 /* v92: خروج از حالت دمو — اتصال پنل به سرور واقعی */
 import { useApp } from "../lib/store"; /* وضعیت زندهٔ سرور (app.live) و toast کل اپ */
-import { api, ApiError, type AdminUserRow, type TickerApiItem } from "../lib/api"; /* لایهٔ اتصال به سرور BombClub */
+import { api, ApiError, apiState, setApiToken, type AdminUserRow, type ServerDeposit, type TickerApiItem } from "../lib/api"; /* لایهٔ اتصال به سرور BombClub · v95: رسیدهای شارز */
+import { telegramInitData } from "../lib/telegram"; /* v95: ورود مجدد بی‌صدای تلگرام هنگام باز کردن قفل پنل */
 
 /** compact Toman display for KPI tiles: 2500 MG → «62.5M تومان» */
 const fmtM = (mg: number) => `${(bombToToman(mg) / 1e6).toFixed(1)}M تومان`;
@@ -720,13 +721,7 @@ export function AdminPanel({
     const t = window.setInterval(() => setModKey((k) => k + 1), 4000);
     return () => window.clearInterval(t);
   }, [open]);
-  /* v45: مقصد تیکت همیشه با فهرست بازیکنان هم‌گام می‌ماند — اگر نام قبلی از فهرست حذف شده
-     یا پنل پیش از بار شدن بازیکنان باز شده باشد، دکمهٔ ارسال دیگر بی‌صدا کار نمی‌کند */
-  useEffect(() => {
-    const names = admin.players.map((p) => p.name);
-    if (names.length > 0 && !names.includes(tkPlayer)) setTkPlayer(names[0]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [admin.players]);
+  /* v45 + v95: همگام‌سازی مقصد تیکت با فهرست بازیکنان در افکت خودترمیم بعد از تعریف panelPlayers انجام می‌شود */
   /* v45: ورودی پاسخِ تیکت‌هایی که بسته شده‌اند از state پاک می‌شود */
   useEffect(() => {
     setTkReply((r) => {
@@ -763,10 +758,12 @@ export function AdminPanel({
   const adminRef = useRef(admin);
   adminRef.current = admin;
 
-  /* فهرست زندهٔ کاربران سرور (AdminUserRow) — فقط در حالت زنده بارگیری می‌شود */
+  /* فهرست زندهٔ کاربران سرور (AdminUserRow) — در حالت زنده با باز شدن پنل بارگیری می‌شود (هر تب، نه فقط بازیکنان) */
   const [liveUsers, setLiveUsers] = useState<AdminUserRow[]>([]);
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveErr, setLiveErr] = useState<string | null>(null);
+  /** v95: true یعنی سرور این حساب را ادمین نشناخت (۴۰۳) — پیام واضح + fallback فهرست محلی */
+  const [live403, setLive403] = useState(false);
   const [liveQ, setLiveQ] = useState("");
   const [liveQDeb, setLiveQDeb] = useState("");
   /* جستجوی زندهٔ کاربران با debounce حدود ۳۰۰ms */
@@ -781,16 +778,24 @@ export function AdminPanel({
     async (q?: string) => {
       if (!liveMode) return;
       setLiveLoading(true);
-      setLiveErr(null);
       try {
         const r = await api.adminUsers(q || undefined);
         setLiveUsers(r.users);
+        setLive403(false);
+        setLiveErr(null);
       } catch (e) {
-        setLiveErr(
-          e instanceof ApiError && e.offline
-            ? "سرور در دسترس نیست — فهرست زندهٔ کاربران بارگیری نشد"
-            : `بارگیری فهرست کاربران از سرور ناموفق بود${e instanceof Error && e.message ? ` (${e.message})` : ""}`,
-        );
+        if (e instanceof ApiError && e.status === 403) {
+          /* v95: دیباگ «کاربران نشون داده نمیشه» — علت واقعی: حساب جاری روی سرور ادمین نیست */
+          setLive403(true);
+          setLiveErr("سرور این حساب را ادمین نشناخت (۴۰۳) — فهرست زنده فقط با اکانت تلگرام مالک (ADMIN_ID) باز می‌شود؛ فعلاً فهرست محلی نمایش داده می‌شود");
+        } else {
+          setLive403(false);
+          setLiveErr(
+            e instanceof ApiError && e.offline
+              ? "سرور در دسترس نیست — فهرست زندهٔ کاربران بارگیری نشد"
+              : `بارگیری فهرست کاربران از سرور ناموفق بود${e instanceof Error && e.message ? ` (${e.message})` : ""}`,
+          );
+        }
       } finally {
         setLiveLoading(false);
       }
@@ -798,11 +803,86 @@ export function AdminPanel({
     [liveMode],
   );
 
-  /* بارگیری فهرست کاربران سرور: باز شدن تب بازیکنان در حالت زنده + جستجوی debounce‌شده */
+  /* v95: بارگیری فهرست کاربران سرور — با باز شدن پنل در حالت زنده (هر تب) + جستجوی debounce‌شده */
   useEffect(() => {
-    if (!open || !unlocked || !liveMode || tab !== "players") return;
+    if (!open || !unlocked || !liveMode) return;
     void refreshLiveUsers(liveQDeb);
-  }, [open, unlocked, liveMode, tab, liveQDeb, refreshLiveUsers]);
+  }, [open, unlocked, liveMode, liveQDeb, refreshLiveUsers]);
+
+  /* ————— v95: رسیدهای شارژ کاربران روی سرور — تأیید/رد فقط از همین پنل و فقط ادمین ————— */
+  const [liveDeps, setLiveDeps] = useState<ServerDeposit[]>([]);
+  const [liveDepsLoading, setLiveDepsLoading] = useState(false);
+  const [liveDepsErr, setLiveDepsErr] = useState<string | null>(null);
+  const refreshLiveDeps = useCallback(async () => {
+    if (!liveMode) return;
+    setLiveDepsLoading(true);
+    try {
+      const r = await api.adminDeposits();
+      setLiveDeps(r.deposits);
+      setLiveDepsErr(null);
+    } catch (e) {
+      setLiveDepsErr(
+        e instanceof ApiError && e.status === 403
+          ? "سرور این حساب را ادمین نشناخت (۴۰۳) — رسیدها فقط با اکانت تلگرام مالک باز می‌شود"
+          : e instanceof ApiError && e.offline
+            ? "سرور در دسترس نیست — رسیدها بارگیری نشد"
+            : `بارگیری رسیدهای شارژ ناموفق بود${e instanceof Error && e.message ? ` (${e.message})` : ""}`,
+      );
+    } finally {
+      setLiveDepsLoading(false);
+    }
+  }, [liveMode]);
+
+  /* رسیدها هنگام ورود به تب کیف پول بارگیری می‌شوند */
+  useEffect(() => {
+    if (!open || !unlocked || !liveMode || tab !== "wallet") return;
+    void refreshLiveDeps();
+  }, [open, unlocked, liveMode, tab, refreshLiveDeps]);
+
+  /* v95: تأیید/رد رسید سرور — گلد فقط روی سرور و فقط با همین کنش ادمین اعمال می‌شود */
+  const resolveLiveDep = useCallback(
+    async (id: string, approve: boolean) => {
+      try {
+        const r = await api.adminDepositResolve(id, approve);
+        setLiveDeps((prev) => prev.map((d) => (d.id === id ? { ...d, ...r.deposit, userCoins: r.user?.coins } : d)));
+        if (r.user) {
+          /* ردیف کاربر در فهرست زنده هم همگام می‌شود */
+          setLiveUsers((prev) => prev.map((u) => (u.id === r.user!.id ? ({ ...u, coins: r.user!.coins, xp: r.user!.xp }) as AdminUserRow : u)));
+        }
+        showToastCtx(
+          approve
+            ? `✓ تأیید شد — ${fmtMG(r.deposit.coins)} بمب گلد به حساب ${r.deposit.userName} روی سرور اضافه شد`
+            : `رسید ${r.deposit.userName} رد شد — بمب گلدی اضافه نشد`,
+          approve ? undefined : "error",
+        );
+      } catch (e) {
+        showToastCtx(
+          e instanceof ApiError && e.status === 409
+            ? "این رسید قبلاً تأیید/رد شده است"
+            : e instanceof ApiError && e.offline
+              ? "سرور در دسترس نیست — کنش اعمال نشد"
+              : "اعمال کنش روی سرور ناموفق بود",
+          "error",
+        );
+        void refreshLiveDeps();
+      }
+    },
+    [showToastCtx, refreshLiveDeps],
+  );
+
+  /* v95: باز کردن قفل پنل — اگر نشست سرور از دست رفته باشد، با initData تلگرام بی‌صدا ورود دوباره انجام می‌شود
+     (دیباگ «کاربران نشون داده نمیشه»: نشست ۴۰۱/خالی دیگر یعنی لیست خالی نمی‌شود) */
+  const postUnlockReauth = useCallback(() => {
+    if (!liveMode || apiState.token) return;
+    const initData = telegramInitData();
+    if (!initData) return;
+    api.authTelegram(initData)
+      .then((res) => {
+        setApiToken(res.token);
+        void refreshLiveUsers(liveQDeb);
+      })
+      .catch(() => { /* بی‌صدا — پیام ۴۰۳ خودش راهنماست */ });
+  }, [liveMode, refreshLiveUsers, liveQDeb]);
 
   /* ————— v92: آمار واقعی سرور — بارگیری هنگام ورود + هر ۳۰ ثانیه ————— */
   const [ovr, setOvr] = useState<{ users: number; online: number; telegram: number; vip: number; banned: number; rooms: number; tickerMessages: number; chatMessages: number; coins: number } | null>(null);
@@ -873,9 +953,11 @@ export function AdminPanel({
       .catch(() => { /* بی‌صدا — مقادیر محلی می‌مانند */ });
   }, [open, unlocked, liveMode, onChange]);
 
-  /* ردیف‌های تب بازیکنان: در حالت زنده از دادهٔ واقعی سرور (AdminUserRow) ساخته می‌شوند — همان UI ردیف */
+  /* ردیف‌های تب بازیکنان: در حالت زنده از دادهٔ واقعی سرور (AdminUserRow) ساخته می‌شوند — همان UI ردیف
+     v95: اگر سرور فهرست را نداد (خطا/۴۰۳)، برای این که هیچ دراپ‌داونی خالی نماند، فهرست محلی نشان داده می‌شود */
   const panelPlayers: AdminPlayer[] = useMemo(() => {
     if (!liveMode) return admin.players;
+    if (liveUsers.length === 0 && (liveErr || live403)) return admin.players;
     return liveUsers.map((u) => ({
       id: u.id,
       name: u.name,
@@ -889,7 +971,21 @@ export function AdminPanel({
       joined: u.createdAt,
       vip: Boolean(u.vip && u.vip.until > Date.now()),
     }));
-  }, [liveMode, admin.players, liveUsers]);
+  }, [liveMode, admin.players, liveUsers, liveErr, live403]);
+
+  /* ————— v95: خودترمیم انتخاب‌های کهنه — وقتی فهرست واقعی سرور می‌رسد، اگر نام انتخاب‌شدهٔ قبلی
+     (از لیست محلی/seed) در آن نیست، خودکار به اولین بازیکن واقعی می‌رود تا دراپ‌داون‌های XP/رنک/
+     شارژ/ViP/تیکت هرگز روی نامی نامعتبر بمانند ————— */
+  useEffect(() => {
+    if (panelPlayers.length === 0) return;
+    const names = new Set(panelPlayers.map((p) => p.name));
+    const first = panelPlayers[0].name;
+    setXpPlayer((v) => (names.has(v) ? v : first));
+    setChargePlayer((v) => (names.has(v) ? v : first));
+    setVipTarget((v) => (names.has(v) ? v : first));
+    setTkPlayer((v) => (names.has(v) ? v : first));
+    setRapPlayer((v) => (names.has(v) ? v : first));
+  }, [panelPlayers]);
 
   /* ————— v92: کنش مدیریتی واقعی روی کاربر سرور — پاسخ سرور همان ردیف را به‌روز می‌کند —————
      موفق: toast «روی سرور اعمال شد» + ادغام کاربر برگشتی در فهرست زنده
@@ -1040,7 +1136,9 @@ export function AdminPanel({
         ...next,
         players: next.players.map((p) => (p.name === tx.player ? { ...p, coins: p.coins + tx.coins } : p)),
       };
-      /* the local wallet was already credited at deposit time — no double credit here */
+      /* v95: حفرهٔ گلد بسته شد — در ثبت رسید دیگر سکه اعمال نمی‌شود؛ سکه این‌جا و فقط با تأیید ادمین
+         به کیف پول محلی اضافه می‌شود (تراکنش دستی از قبل اعمال شده و این مسیر را طی نمی‌کند) */
+      if (!tx.manual) onChargeLocal?.(tx.player, tx.coins);
     }
     /* v38: بازیکن از تأیید/رد شارژش نوتیف می‌گیرد */
     if (tx) {
@@ -1058,9 +1156,10 @@ export function AdminPanel({
   /* ————— v38: شارژ/کسر دستی حساب — دو مرحله‌ای: اول تاییدیه، بعد ثبت ————— */
   const requestCharge = () => {
     const amount = numInput(chargeAmount);
-    const p = admin.players.find((x) => x.name === chargePlayer);
+    /* v95: در حالت زنده از فهرست واقعی سرور حل می‌شود — دیگر نام‌های کهنهٔ محلی */
+    const p = (liveMode ? panelPlayers : admin.players).find((x) => x.name === chargePlayer);
     if (!p) {
-      setChargeMsg("بازیکن را انتخاب کنید");
+      setChargeMsg(liveMode && panelPlayers.length === 0 ? "فهرست کاربران هنوز بارگیری نشده — چند لحظه صبر کنید" : "بازیکن را انتخاب کنید");
       return;
     }
     if (amount <= 0) {
@@ -1079,7 +1178,8 @@ export function AdminPanel({
   const runCharge = () => {
     if (!chargeConfirm) return;
     const { player, amount, mode, note } = chargeConfirm;
-    const p = admin.players.find((x) => x.name === player);
+    /* v95: در حالت زنده، شارژ/کسر با کنش واقعی سرور اعمال می‌شود — نه روی لیست محلی */
+    const p = (liveMode ? panelPlayers : admin.players).find((x) => x.name === player);
     if (!p) {
       setChargeConfirm(null);
       return;
@@ -1097,6 +1197,25 @@ export function AdminPanel({
       note: note || (mode === "add" ? "شارژ دستی توسط مدیر" : "کسر دستی توسط مدیر"),
       manual: true,
     };
+    if (liveMode) {
+      /* ثبت گواهی محلی + اعمال واقعی روی سرور */
+      commit(adminLog({ ...admin, txs: [tx, ...admin.txs] }, "wallet", mode === "add" ? `شارژ دستی ${fmtMG(amount)} بمب گلد برای ${p.name} روی سرور ارسال شد` : `کسر ${fmtMG(amount)} بمب گلد از حساب ${p.name} روی سرور ارسال شد`));
+      void liveUserAction(p.id, { action: "coins", amount: delta }, mode === "add" ? `✓ ${fmtMG(amount)} بمب گلد به حساب ${p.name} روی سرور اضافه شد` : `✓ ${fmtMG(amount)} بمب گلد از حساب ${p.name} روی سرور کسر شد`).then((ok) => {
+        if (!ok) setChargeMsg("اعمال روی سرور ناموفق بود — دوباره تلاش کنید");
+      });
+      onBroadcastNotif?.(
+        mode === "add" ? `شارژ حساب — +${fmtMG(amount)} بمب گلد` : `کسر از حساب — ${fmtMG(amount)} بمب گلد`,
+        mode === "add"
+          ? `مدیریت باشگاه ${fmtMG(amount)} بمب گلد به حساب شما شارژ کرد.${note ? ` یادداشت: ${note}` : ""}`
+          : `مدیریت باشگاه ${fmtMG(amount)} بمب گلد از حساب شما کسر کرد.${note ? ` یادداشت: ${note}` : ""}`,
+      );
+      setChargeMsg(`درخواست روی سرور ارسال شد — ${mode === "add" ? "+" : "−"}${fmtMG(amount)} بمب گلد برای ${p.name}`);
+      setChargeNote("");
+      setChargeAmount("10");
+      setChargeConfirm(null);
+      sfx.coin();
+      return;
+    }
     let next: AdminState = { ...admin, txs: [tx, ...admin.txs] };
     next = {
       ...next,
@@ -1386,7 +1505,7 @@ export function AdminPanel({
 
   const openTicketNow = () => {
     const txt = tkText.trim();
-    if (admin.players.length === 0) {
+    if (panelPlayers.length === 0) {
       tkFeedback(false, "فهرست بازیکنان خالی است — بازیکنی برای باز کردن تیکت رسمی وجود ندارد");
       return;
     }
@@ -1487,7 +1606,7 @@ export function AdminPanel({
 
   const grantRapNow = () => {
     const amount = Math.round(numInput(rapAmount));
-    const p = admin.players.find((x) => x.name === rapPlayer);
+    const p = (liveMode ? panelPlayers : admin.players).find((x) => x.name === rapPlayer);
     if (!p) {
       setRapMsg("بازیکن را انتخاب کنید");
       return;
@@ -1800,6 +1919,7 @@ export function AdminPanel({
                     if (pin === admin.settings.pin) {
                       pinSucceed();
                       setUnlocked(true);
+                      postUnlockReauth();
                       sfx.handWin();
                     } else {
                       pinFailOnce();
@@ -1816,6 +1936,7 @@ export function AdminPanel({
                     if (next === admin.settings.pin) {
                       pinSucceed();
                       setUnlocked(true);
+                      postUnlockReauth();
                       sfx.handWin();
                     } else {
                       pinFailOnce();
@@ -2220,7 +2341,7 @@ export function AdminPanel({
         {/* ————— v29: اعطای ادمینی + سطوح دسترسی ————— */}
         {tab === "access" &&
           (() => {
-            const playerOptions = admin.players.filter((p) => p.name !== admin.settings.adminName);
+            const playerOptions = panelPlayers.filter((p) => p.name !== admin.settings.adminName);
             return (
               <>
                 <ACard icon={ShieldPlus} title="اعطای ادمینی — ساخت حساب مدیریتی جدید" tone="gold" side={<small className="shrink-0 text-[10.5px] text-white/40">فقط مالک کلاب</small>}>
@@ -2385,12 +2506,25 @@ export function AdminPanel({
             <div
               className={cn(
                 "mb-1 flex items-center gap-2 rounded-2xl px-3 py-2 text-[11.5px] font-bold ring-1",
-                liveMode ? "bg-emerald-500/12 text-emerald-200 ring-emerald-400/40" : "bg-amber-400/12 text-amber-200 ring-amber-300/40",
+                liveMode && !live403 ? "bg-emerald-500/12 text-emerald-200 ring-emerald-400/40" : "bg-amber-400/12 text-amber-200 ring-amber-300/40",
               )}
               data-testid="players-mode-banner"
             >
-              {liveMode ? "حالت زندهٔ سرور — فهرست و تغییرات واقعی روی حساب‌های سرور اعمال می‌شود" : "حالت محلی — تغییرات فقط روی این دستگاه ذخیره می‌شود"}
+              {liveMode && !live403 ? "حالت زندهٔ سرور — فهرست و تغییرات واقعی روی حساب‌های سرور اعمال می‌شود" : live403 ? "حالت محلی (فهرست زنده بدون دسترسی ادمین سرور)" : "حالت محلی — تغییرات فقط روی این دستگاه ذخیره می‌شود"}
             </div>
+            {/* ————— v95: تشخیص شفاف ۴۰۳ — چرا فهرست زنده خالی می‌ماند + تلاش مجدد ————— */}
+            {liveErr && (
+              <div className="mb-1 flex flex-wrap items-center gap-2 rounded-2xl bg-rose-500/12 px-3 py-2 text-[11.5px] font-bold text-rose-200 ring-1 ring-rose-400/40" data-testid="players-live-error">
+                <span className="min-w-0 flex-1">{liveErr}{live403 ? " — پنل را از داخل تلگرام با اکانت مالک باز کنید؛ ورود وب/مهمان هرگز ادمین سرور نیست." : ""}</span>
+                <button
+                  type="button"
+                  onClick={() => { sfx.click(); void refreshLiveUsers(liveQDeb); }}
+                  className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white/80 transition active:scale-95"
+                >
+                  <span className="inline-flex items-center gap-1"><RefreshCcw size={12} /> تلاش مجدد</span>
+                </button>
+              </div>
+            )}
             {/* ————— v59: افتخارات، ناظرها و اهدای رنک — خودش به خودش یا هر بازیکن ————— */}
             <ACard icon={Crown} title="افتخارات و اهدای رنک — ناظر، قاب اسم، قاب آواتار، نشان سیستمی، رنک بازی" tone="violet">
               <div className="mb-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-black/25 px-3 py-2 text-[11px] leading-relaxed text-white/55">
@@ -3239,9 +3373,73 @@ export function AdminPanel({
           <>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               <KPI label="کل شارژ تأییدشده" value={<span dir="ltr">{fmtM(stats.revenueCoins)}</span>} sub={`${fmtMG(stats.revenueCoins)} بمب گلد`} tone="gold" />
-              <KPI label="در انتظار تأیید" value={stats.pending} sub="تراکنش" tone="amber" />
+              <KPI
+                label="در انتظار تأیید"
+                value={liveMode ? (liveDepsLoading ? "…" : liveDeps.filter((d) => d.status === "pending").length) : stats.pending}
+                sub={liveMode ? "رسید سرور" : "تراکنش"}
+                tone="amber"
+              />
               <KPI label="حداقل واریز کارت‌به‌کارت" value={<span dir="ltr">{fmtToman(admin.settings.minDepositToman)}</span>} sub="تومان" tone="sky" />
             </div>
+
+            {/* ————— v95: رسیدهای شارژ کاربران روی سرور — تنها راه افزودن گلد کاربر در حالت زنده ————— */}
+            {liveMode && (
+              <ACard icon={Wallet} title="رسیدهای شارژ کاربران (سرور) — تأیید ادمین" tone="gold" side={
+                <button
+                  type="button"
+                  onClick={() => { sfx.click(); void refreshLiveDeps(); }}
+                  className="glass-lite flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-bold text-white/70 transition active:scale-95"
+                >
+                  <RefreshCcw size={12} /> بازبینی
+                </button>
+              }>
+                <div className="mb-2 text-[11px] leading-relaxed text-white/50">
+                  گلد کاربران فقط از همین کارت اضافه می‌شود: کاربر رسید کارت‌به‌کارت/ترون را در کیف پول ثبت می‌کند، این‌جا می‌آید و با «تأیید» بمب گلد واقعاً روی سرور به حسابش اضافه می‌شود؛ با «رد» چیزی اضافه نمی‌شود. تا قبل از تأیید، هیچ گلدی به حساب کاربر نمی‌رود.
+                </div>
+                {liveDepsLoading && <div className="rounded-xl bg-white/[0.04] px-3 py-3 text-center text-[12px] text-white/50">در حال دریافت رسیدها از سرور…</div>}
+                {liveDepsErr && (
+                  <div className="rounded-xl bg-rose-500/12 px-3 py-2.5 text-[12px] font-bold text-rose-200 ring-1 ring-rose-400/40">
+                    {liveDepsErr}
+                    <button type="button" onClick={() => { sfx.click(); void refreshLiveDeps(); }} className="ms-2 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-bold text-white/80">تلاش مجدد</button>
+                  </div>
+                )}
+                {!liveDepsLoading && !liveDepsErr && liveDeps.length === 0 && (
+                  <div className="rounded-xl bg-white/[0.04] px-3 py-4 text-center text-[12px] text-white/45">هنوز رسیدی ثبت نشده است — کاربران از «شارژ کیف پول» در پروفایل رسیدشان را ثبت می‌کنند.</div>
+                )}
+                <div className="flex flex-col gap-2">
+                  {liveDeps.map((d) => (
+                    <div key={d.id} className="rounded-2xl border border-white/10 bg-black/25 p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[10px] font-black", d.currency === "CARD" ? "bg-sky-500/15 text-sky-200 ring-1 ring-sky-400/40" : "bg-rose-500/15 text-rose-200 ring-1 ring-rose-400/40")}>
+                          {d.currency === "CARD" ? "کارت" : "TRX"}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <b className="block truncate text-[13px]">
+                            {d.userName} · <bdi dir="ltr">{d.currency === "CARD" ? `${d.payAmount.toLocaleString("en-US")} تومان` : `${d.payAmount} TRX`}</bdi> · +{fmtMG(d.coins)} بمب گلد
+                          </b>
+                          <small className="mt-0.5 block truncate text-[10.5px] text-white/45">
+                            کد پیگیری: <bdi dir="ltr">{d.ref || "—"}</bdi> · {fmtDate(d.ts)}{d.userCoins !== undefined ? ` · موجودی فعلی: ${fmtMG(d.userCoins)} MG` : ""}
+                          </small>
+                        </div>
+                        <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold", d.status === "pending" ? TX_STATUS.pending.cls : d.status === "approved" ? TX_STATUS.approved.cls : TX_STATUS.rejected.cls)}>
+                          {d.status === "pending" ? TX_STATUS.pending.label : d.status === "approved" ? TX_STATUS.approved.label : TX_STATUS.rejected.label}
+                        </span>
+                        {d.status === "pending" && (
+                          <div className="flex shrink-0 gap-1.5">
+                            <ABtn kind="ok" onClick={() => { sfx.click(); void resolveLiveDep(d.id, true); }}>
+                              <Check size={13} /> تأیید و واریز گلد
+                            </ABtn>
+                            <ABtn kind="danger" onClick={() => { sfx.click(); void resolveLiveDep(d.id, false); }}>
+                              <X size={13} /> رد
+                            </ABtn>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </ACard>
+            )}
 
             <ACard icon={Plus} title="شارژ و کسر دستی حساب بازیکن" tone="violet">
               {/* v38: انتخاب نوع عملیات — شارژ (افزایش) یا کسر (کم کردن از حساب) */}
@@ -3274,7 +3472,8 @@ export function AdminPanel({
               <FormGrid>
                 <AForm label="انتخاب بازیکن">
                   <ASelect value={chargePlayer} onChange={(v) => { setChargePlayer(v); setChargeMsg(""); setChargeConfirm(null); }}>
-                    {admin.players.map((p) => (
+                    {/* v95: در حالت زنده فهرست واقعی کاربران سرور — دیگر لیست کهنهٔ محلی */}
+                    {panelPlayers.map((p) => (
                       <option key={p.id} value={p.name}>
                         {p.name} ({fmtMG(p.coins)} MG)
                       </option>
@@ -3331,8 +3530,13 @@ export function AdminPanel({
               )}
             </ACard>
 
-            <ACard icon={Wallet} title="مدیریت تراکنش‌های کارت‌به‌کارت و ترون" tone="gold">
+            {/* v95: فهرست محلی تراکنش‌ها فقط در حالت آفلاین — در حالت زنده رسیدهای سرور بالای صفحه است */}
+            {!liveMode && (
+              <ACard icon={Wallet} title="مدیریت تراکنش‌های کارت‌به‌کارت و ترون (محلی)" tone="gold">
               <div className="flex flex-col gap-2">
+                {admin.txs.length === 0 && (
+                  <div className="rounded-xl bg-white/[0.04] px-3 py-4 text-center text-[12px] text-white/45">هنوز تراکنشی ثبت نشده است.</div>
+                )}
                 {admin.txs.map((t) => {
                   const st = TX_STATUS[t.status];
                   return (
@@ -3365,7 +3569,8 @@ export function AdminPanel({
                   );
                 })}
               </div>
-            </ACard>
+              </ACard>
+            )}
           </>
         )}
 
@@ -3677,7 +3882,7 @@ export function AdminPanel({
                         onChange={setGrantTarget}
                       >
                         <option value="">{playerName ? `بازیکن این دستگاه — ${playerName}` : "بازیکن این دستگاه"}</option>
-                        {admin.players.map((p) => (
+                        {panelPlayers.map((p) => (
                           <option key={p.id} value={p.name}>
                             {p.name} — سطح {fmtNum(p.level)}
                           </option>
@@ -4024,7 +4229,7 @@ export function AdminPanel({
                 <FormGrid>
                   <AForm label="بازیکن مقصد">
                     <ASelect value={tkPlayer} onChange={(v) => setTkPlayer(v)}>
-                      {admin.players.map((p) => (
+                      {panelPlayers.map((p) => (
                         <option key={p.id} value={p.name}>
                           {p.name}
                         </option>

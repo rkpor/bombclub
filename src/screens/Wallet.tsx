@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Bot, Eye, EyeOff, Gift, ShieldC
 import { useApp } from '@/lib/store';
 import { useLang } from '@/lib/i18n';
 import { IMG } from '@/lib/assets';
+import { api, apiState } from '@/lib/api'; /* v95: ثبت رسید روی سرور — گلد فقط با تأیید ادمین */
 import type { Tx } from '@/lib/data';
 import { WalletModal } from '@/components/ClubModals';
 import { Pay3DButton, Pay3DMedal } from '@/components/Pay3D';
@@ -42,26 +43,62 @@ export function WalletTab() {
   };
 
   const onDeposit = (rec: DepositRecord) => {
+    /* ————— v95: حفرهٔ گلد بسته شد — هیچ سکه‌ای بدون تأیید ادمین اضافه نمی‌شود —————
+       · حالت زندهٔ سرور: رسید فقط ثبت می‌شود (pending)؛ تنها تأیید ادمین روی سرور سکه اضافه می‌کند
+       · حالت آفلاین: فقط اگر مدیر «تأیید خودکار تراکنش» را روشن کرده باشد بلافاصله اعمال می‌شود؛
+         وگرنه درخواست pending در صندوق مدیریت می‌نشیند و با تأیید همان‌جا اعمال می‌شود */
+    const kindLabel = rec.currency === 'CARD' ? 'شارژ کیف پول — کارت‌به‌کارت' : 'شارژ کیف پول — ترون TRX';
+    if (app.live && apiState.token) {
+      api.walletDeposit({ currency: rec.currency, payAmount: rec.payAmount, coins: rec.coinsAdded, ref: rec.txHash })
+        .then((r) => {
+          app.updateClub((c) => ({
+            ...c,
+            deposits: [{ ...rec, id: r.deposit.id, status: 'pending' as const }, ...c.deposits].slice(0, 12),
+          }));
+          app.setEvents(recordEvent(app.events, {
+            kind: 'deposit',
+            label: kindLabel,
+            detail: `${fmtMG(rec.coinsAdded)} بمب گلد — در انتظار تأیید مدیریت`,
+            gold: 0,
+          }));
+          app.pushNotif({
+            icon: 'wallet',
+            title: { fa: 'درخواست شارژ ثبت شد', en: 'Top-up request submitted' },
+            body: {
+              fa: `درخواست ${rec.currency === 'CARD' ? 'شارژ کارت‌به‌کارت' : 'شارژ ترون (TRX)'} به ${fmtMG(rec.coinsAdded)} بمب گلد روی سرور ثبت شد و در صندوق مدیریت است — پس از تأیید ادمین، بمب گلد به حساب شما اضافه می‌شود.`,
+              en: `Your ${rec.currency === 'CARD' ? 'card-to-card' : 'TRON (TRX)'} top-up for ${fmtMG(rec.coinsAdded)} BombGold was submitted to the server — gold is credited only after the admin approves it.`,
+            },
+          });
+          app.showToast('رسید ثبت شد — پس از تأیید مدیریت بمب گلد اضافه می‌شود');
+        })
+        .catch(() => {
+          app.showToast('ثبت رسید روی سرور ناموفق بود — اتصال را چک کنید و دوباره تلاش کنید', 'error');
+        });
+      return;
+    }
+    /* ————— مسیر آفلاین (بدون سرور) ————— */
+    const auto = app.admin.settings.autoApproveTx;
+    const nm = app.name.trim() || 'شما';
+    const recLocal: DepositRecord = { ...rec, status: auto ? 'approved' : 'pending' };
     app.updateClub((c) => ({
       ...c,
-      coins: c.coins + rec.coinsAdded,
-      xp: c.xp + 80,
-      deposits: [rec, ...c.deposits].slice(0, 12),
+      coins: auto ? c.coins + rec.coinsAdded : c.coins,
+      xp: auto ? c.xp + 80 : c.xp,
+      deposits: [recLocal, ...c.deposits].slice(0, 12),
     }));
     app.setEvents(recordEvent(app.events, {
       kind: 'deposit',
-      label: rec.currency === 'CARD' ? 'شارژ کیف پول — کارت‌به‌کارت' : 'شارژ کیف پول — ترون TRX',
-      detail: `${fmtMG(rec.coinsAdded)} بمب گلد`,
-      gold: rec.coinsAdded,
+      label: kindLabel,
+      detail: auto ? `${fmtMG(rec.coinsAdded)} بمب گلد` : `${fmtMG(rec.coinsAdded)} بمب گلد — در انتظار تأیید مدیریت`,
+      gold: auto ? rec.coinsAdded : 0,
     }));
-    const nm = app.name.trim() || 'شما';
     const tx: AdminTx = {
       id: `tx-${Date.now()}`,
       player: nm,
       currency: rec.currency,
       payAmount: rec.payAmount,
       coins: rec.coinsAdded,
-      status: app.admin.settings.autoApproveTx ? 'approved' : 'pending',
+      status: auto ? 'approved' : 'pending',
       ts: rec.ts,
       hash: rec.txHash || fakeTxHash(),
     };
@@ -70,7 +107,7 @@ export function WalletTab() {
         {
           ...app.admin,
           txs: [tx, ...app.admin.txs],
-          players: app.admin.settings.autoApproveTx
+          players: auto
             ? app.admin.players.some((p) => p.name === nm)
               ? app.admin.players.map((p) => (p.name === nm ? { ...p, coins: p.coins + rec.coinsAdded } : p))
               : [
@@ -92,23 +129,23 @@ export function WalletTab() {
             : app.admin.players,
         },
         'wallet',
-        `درخواست شارژ ${rec.currency === 'CARD' ? `${fmtNum(rec.payAmount)} تومان کارت‌به‌کارت` : `${rec.payAmount} TRX`} از ${nm} (${fmtNum(rec.coinsAdded)} بمب گلد)`,
+        `درخواست شارژ ${rec.currency === 'CARD' ? `${fmtNum(rec.payAmount)} تومان کارت‌به‌کارت` : `${rec.payAmount} TRX`} از ${nm} (${fmtNum(rec.coinsAdded)} بمب گلد)${auto ? ' — تأیید خودکار' : ''}`,
       ),
     );
-    /* v38: هر شارژ کاربر = نوتیف واقعی — ثبت درخواست یا تأیید خودکار */
+    /* v38: هر شارژ کاربر = نوتیف واقعی — تأیید خودکار یا ثبت درخواست pending */
     app.pushNotif({
       icon: 'wallet',
       title: {
-        fa: app.admin.settings.autoApproveTx ? 'شارژ شما تأیید شد' : 'درخواست شارژ ثبت شد',
-        en: app.admin.settings.autoApproveTx ? 'Top-up approved' : 'Top-up request submitted',
+        fa: auto ? 'شارژ شما تأیید شد' : 'درخواست شارژ ثبت شد',
+        en: auto ? 'Top-up approved' : 'Top-up request submitted',
       },
       body: {
-        fa: app.admin.settings.autoApproveTx
+        fa: auto
           ? `${fmtMG(rec.coinsAdded)} بمب گلد بابت ${rec.currency === 'CARD' ? 'شارژ کارت‌به‌کارت' : 'شارژ ترون (TRX)'} شما تأیید و به حساب اضافه شد.`
-          : `درخواست ${rec.currency === 'CARD' ? 'شارژ کارت‌به‌کارت' : 'شارژ ترون (TRX)'} به ${fmtMG(rec.coinsAdded)} بمب گلد ثبت شد — پس از تأیید مدیریت، نتیجه از همین‌جا اطلاع داده می‌شود.`,
-        en: app.admin.settings.autoApproveTx
+          : `درخواست ${rec.currency === 'CARD' ? 'شارژ کارت‌به‌کارت' : 'شارژ ترون (TRX)'} به ${fmtMG(rec.coinsAdded)} بمب گلد ثبت شد — تا تأیید مدیریت، بمب گلدی به حساب اضافه نمی‌شود و نتیجه از همین‌جا اطلاع داده می‌شود.`,
+        en: auto
           ? `${fmtMG(rec.coinsAdded)} BombGold for your ${rec.currency === 'CARD' ? 'card-to-card' : 'TRON (TRX)'} top-up was approved and added to your account.`
-          : `Your ${rec.currency === 'CARD' ? 'card-to-card' : 'TRON (TRX)'} top-up request for ${fmtMG(rec.coinsAdded)} BombGold was submitted — you will be notified here once the admin approves it.`,
+          : `Your ${rec.currency === 'CARD' ? 'card-to-card' : 'TRON (TRX)'} top-up request for ${fmtMG(rec.coinsAdded)} BombGold was submitted — no gold is credited until the admin approves it.`,
       },
     });
   };

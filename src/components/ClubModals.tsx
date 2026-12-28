@@ -364,17 +364,18 @@ export function WalletModal({
           </div>
         )}
 
-        {/* Action / Confirmation Demo */}
+        {/* Action / Confirmation — v95: رسید فقط ثبت می‌شود؛ گلد بعد از تأیید ادمین اعمال می‌شود */}
         {stage === "done" && lastAdded ? (
           <div className="tx-success">
             <b>درخواست شارژ ثبت شد! ✓</b>
             <div>
-              <bdi dir="ltr">+{fmtMG(lastAdded.coinsAdded)}</bdi> بمب گلد بابت{" "}
+              درخواستِ <bdi dir="ltr">+{fmtMG(lastAdded.coinsAdded)}</bdi> بمب گلد بابت{" "}
               <bdi dir="ltr">
                 {lastAdded.currency === "CARD" ? `${lastAdded.payAmount.toLocaleString("en-US")} تومان` : `${lastAdded.payAmount} TRX`}
               </bdi>{" "}
               · کد پیگیری: <bdi dir="ltr">{lastAdded.txHash}</bdi>
             </div>
+            <small>⏳ تا تأیید مدیریت، بمب گلدی به حساب اضافه نمی‌شود — نتیجه با اعلان اعلام می‌شود.</small>
           </div>
         ) : null}
 
@@ -396,7 +397,7 @@ export function WalletModal({
           )}
         </button>
 
-        {/* Recent Deposits */}
+        {/* Recent Deposits — v95: چیپ وضعیت هر رسید */}
         {deposits.length > 0 && (
           <div className="tx-history">
             <div className="tx-h-title">تراکنش‌های اخیر کیف پول</div>
@@ -404,8 +405,10 @@ export function WalletModal({
               <div key={d.id} className="tx-row">
                 <span className={`tx-cur ${d.currency === "CARD" ? "c2c" : d.currency.toLowerCase()}`}>{d.currency === "CARD" ? "کارت" : d.currency}</span>
                 <span dir="ltr">{d.currency === "CARD" ? `${d.payAmount.toLocaleString("en-US")} T` : `${d.payAmount} TRX`}</span>
-                <b style={{ color: "#8be0a4" }} dir="ltr">+{fmtMG(d.coinsAdded)}</b>
-                <small>{fmtDate(d.ts)}</small>
+                <b style={{ color: d.status === "rejected" ? "#ffb3a3" : "#8be0a4" }} dir="ltr">+{fmtMG(d.coinsAdded)}</b>
+                <small>
+                  {d.status === "approved" ? "✅ تأیید شد" : d.status === "rejected" ? "❌ رد شد" : "⏳ در انتظار تأیید"} · {fmtDate(d.ts)}
+                </small>
               </div>
             ))}
           </div>
