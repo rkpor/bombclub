@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AVATARS, INITIAL_NOTIFS, type Notif, type Tx } from './data';
-import { api as apiClient, apiProbe, apiState, setApiToken, type ApiBuddyView, type ApiMe, type ServerUserLite } from './api'; /* v92: اتصال به سرور واقعی · v93: دوستی واقعی */
+import { api as apiClient, apiProbe, apiState, setApiToken, setSessionRenewHandler, savedLocalSessionName, type ApiBuddyView, type ApiMe, type ServerUserLite } from './api'; /* v92: اتصال به سرور واقعی · v93: دوستی واقعی · v97: بازیابی خودکار نشست */
 import { telegramInitData, injectTelegramSdk } from './telegram'; /* v92: مینی‌اپ تلگرام */
 import type { L } from './i18n';
 import { levelOf, loadClub, loadTreasure, loadRewards, saveClub, saveTreasure, type ClubProfile, type RewardLogEntry, type TreasureState } from '@/game/club';
@@ -869,7 +869,16 @@ export function AppProvider({
     return () => setEconomyAppliedHandler(null);
   }, [applyServerMe]);
 
-  /* بوت واقعی: تشخیص سرور + ورود تلگرامی با initData امضاشده */
+  /* ————— v97: بازیابی خودکار نشست — بعد از ورود مجاز، SSE با توکن تازه دوباره وصل می‌شود ————— */
+  useEffect(() => {
+    setSessionRenewHandler(() => {
+      setSessionReady(true);
+      connectSSE(apiState.token, { force: true });
+    });
+    return () => setSessionRenewHandler(null);
+  }, []);
+
+  /* بوت واقعی: تشخیص سرور + ورود تلگرامی با initData امضاشده + v97: بازسازی خودکار نشست مهمان وب */
   useEffect(() => {
     if (decorative || bootedRef.current) return;
     bootedRef.current = true;
@@ -901,6 +910,27 @@ export function AppProvider({
           }
         } catch {
           /* initData رد شد یا سرور توکن ربات ندارد — فرم ورود عادی می‌ماند */
+        }
+      } else if (isLive && !initData) {
+        /* ————— v97: بازسازی خودکار نشست مهمان وب —————
+           نام مهمان قبلی ذخیره شده؟ نشست سرور بی‌سروصدا با همان نام از نو ساخته
+           می‌شود — حتی وقتی توکن قدیمی در حافظه مانده (منقضی/بی‌اعتبار). کاربر
+           دیگر هیچ‌وقت بعد از هر ریلود فرم ورود را نمی‌بیند و هرگز با نشست مرده
+           به «خطای بارگیری فهرست کاربران از سرور» نمی‌خورد. */
+        const savedNm = savedLocalSessionName();
+        if (savedNm) {
+          try {
+            const res = await apiClient.authLocal(savedNm);
+            setApiToken(res.token);
+            applyServerMe(res.me, { fresh: true });
+            setSessionReady(true);
+            if (screenRef.current === 'auth') {
+              setPrevScreen('home');
+              setScreen('home');
+            }
+          } catch {
+            /* نام رد شد (فیلتر نام) — فرم ورود می‌ماند */
+          }
         }
       }
     })();

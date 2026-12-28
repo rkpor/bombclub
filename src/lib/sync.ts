@@ -156,14 +156,16 @@ export const sseState = {
   },
 };
 
-/** اتصال SSE نشست فعلی — در قطعی خودش وصل می‌شود (retry در سرور: ۳ ثانیه) */
-export function connectSSE(token: string) {
+/** اتصال SSE نشست فعلی — در قطعی خودش وصل می‌شود (retry در سرور: ۳ ثانیه)
+ *  v97: force — بعد از بازیابی خودکار نشست، استریم قدیمی با توکن مُرده بسته و با توکن تازه ساخته می‌شود */
+export function connectSSE(token: string, opts?: { force?: boolean }) {
   if (!token || typeof EventSource === 'undefined') return;
   if (es) {
-    if (esConnected) return;
+    if (esConnected && !opts?.force) return;
     es.close();
     es = null;
   }
+  esConnected = false;
   try {
     es = new EventSource(`/api/events?t=${encodeURIComponent(token)}`);
   } catch {

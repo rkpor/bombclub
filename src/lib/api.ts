@@ -6,6 +6,7 @@
    · ادمین فقط از سمت سرور: نقش داخل توکن امضاشده است و هر درخواست مدیریتی
      دوباره با ADMIN_ID مقایسه می‌شود. */
 import type { TgUser } from './telegram';
+import { telegramInitData } from './telegram'; /* v97: ورود مجاز خودکار روی ۴۰۱ */
 
 export type ApiMode = 'unknown' | 'live' | 'offline';
 
@@ -144,6 +145,7 @@ export interface ServerDeposit {
 }
 
 const TOKEN_KEY = 'bombclub-api-token-v1';
+const NAME_KEY = 'bombclub-session-name-v1';
 const readToken = (): string => {
   try {
     return localStorage.getItem(TOKEN_KEY) || '';
@@ -155,6 +157,109 @@ const readToken = (): string => {
 let mode: ApiMode = 'unknown';
 let token = readToken();
 const listeners = new Set<() => void>();
+
+/* ————— v97: بازیابی خودکار نشست — ریشه‌کنی «خطای بارگیری فهرست کاربران از سرور» —————
+   توکن نشست ۱۲ ساعته است و با ری‌استارت سرور هم می‌میرد؛ تا حالا کلاینت روی ۴۰۱
+   فقط پیام خطا می‌گرفت و هیچ راهی جز رفرش دستی نداشت. حالا روش ورودِ آخرین نشست
+   (تلگرام با initData همیشه‌در دسترس، یا نام مهمان محلی) ذخیره می‌شود و روی اولین
+   ۴۰۱، ورود یک‌بار خودکار تکرار و درخواستِ همان لحظه دوباره پست می‌شود — بدون
+   ریلود، بدون پیام خطا، بدون دخالت کاربر. */
+type SessionKind = 'telegram' | 'local' | null;
+let sessionKind: SessionKind = null;
+
+/** روش ورود نشست جاری را به یادگیری می‌سپارد (فقط در حافظه — initData هر بار از تلگرام خوانده می‌شود) */
+export function noteSessionAuth(kind: Exclude<SessionKind, null>) {
+  sessionKind = kind;
+}
+
+/** نام مهمان محلی را ذخیره می‌کند تا نشست وب با ریلود خودکار بازسازده شود */
+export function saveLocalSessionName(name: string) {
+  try {
+    if (name) localStorage.setItem(NAME_KEY, name);
+    else localStorage.removeItem(NAME_KEY);
+  } catch {
+    /* حافظهٔ مسدود */
+  }
+}
+
+export function savedLocalSessionName(): string {
+  try {
+    return localStorage.getItem(NAME_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+/** بعد از بازیابی موفق نشست صدا زده می‌شود — استور با آن SSE را با توکن تازه دوباره وصل می‌کند */
+let onSessionRenewed: (() => void) | null = null;
+export function setSessionRenewHandler(fn: (() => void) | null) {
+  onSessionRenewed = fn;
+}
+
+/** ورود مجاز تک‌پروازی — همهٔ ۴۰۱‌های هم‌زمان روی همین یک تلاش منتظر می‌مانند */
+let reauthInFlight: Promise<boolean> | null = null;
+async function reauthSession(): Promise<boolean> {
+  if (reauthInFlight) return reauthInFlight;
+  reauthInFlight = (async () => {
+    setApiToken('');
+    try {
+      if (sessionKind === 'telegram') {
+        const initData = telegramInitData();
+        if (!initData) return false;
+        const res = await rawJson<ApiAuthTelegram>('/api/auth/telegram', { method: 'POST', body: JSON.stringify({ initData }) }, 6000);
+        setApiToken(res.token);
+        sessionKind = 'telegram';
+        return true;
+      }
+      if (sessionKind === 'local') {
+        const nm = savedLocalSessionName();
+        if (!nm) return false;
+        const res = await rawJson<ApiAuthLocal>('/api/auth/local', { method: 'POST', body: JSON.stringify({ name: nm }) }, 6000);
+        setApiToken(res.token);
+        sessionKind = 'local';
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  })();
+  const ok = await reauthInFlight;
+  reauthInFlight = null;
+  if (ok) {
+    try {
+      onSessionRenewed?.();
+    } catch {
+      /* شنوندهٔ خراب بازیابی را نمی‌شکند */
+    }
+  }
+  return ok;
+}
+
+/** POST/GET خام بدون توکن — فقط برای خود مسیرهای ورود (بدون حلقهٔ ۴۰۱) */
+async function rawJson<T>(path: string, init: RequestInit, timeoutMs: number): Promise<T> {
+  const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json' }, signal: timeoutSignal(timeoutMs) });
+  let json: any = null;
+  try {
+    json = await res.json();
+  } catch {
+    /* پاسخ غیر JSON */
+  }
+  if (!res.ok) throw new ApiError(json?.error || `HTTP ${res.status}`, { status: res.status });
+  return json as T;
+}
+
+interface ApiAuthTelegram {
+  ok: true;
+  token: string;
+  me: ApiMe;
+  serverAdminId: string;
+}
+interface ApiAuthLocal {
+  ok: true;
+  token: string;
+  me: ApiMe;
+}
 
 export const apiState = {
   get mode(): ApiMode {
@@ -242,11 +347,45 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs = 6000): P
     /* پاسخ غیر JSON */
   }
   if (!res.ok) {
+    /* ————— v97: بازیابی خودکار نشست — توکن مُرد را خودکار تازه می‌کند —————
+       فقط وقتی توکنی داشتیم و ورود خودکار ممکن است؛ درخواست یک‌بار با توکن
+       تازه پست می‌شود و اگر باز ۴۰۱ شد، خطای واقعی به caller برمی‌گردد. */
+    if (res.status === 401 && token && sessionKind) {
+      const renewed = await reauthSession();
+      if (renewed) {
+        try {
+          const retryRes = await fetch(path, {
+            ...init,
+            headers: {
+              'Content-Type': 'application/json',
+              ...(apiState.token ? { Authorization: `Bearer ${apiState.token}` } : {}),
+              ...(init?.headers || {}),
+            },
+            signal: timeoutSignal(timeoutMs),
+          });
+          let retryJson: any = null;
+          try {
+            retryJson = await retryRes.json();
+          } catch {
+            /* پاسخ غیر JSON */
+          }
+          if (!retryRes.ok) throw new ApiError(retryJson?.error || `HTTP ${retryRes.status}`, { status: retryRes.status });
+          return retryJson as T;
+        } catch (e) {
+          throw e instanceof ApiError ? e : new ApiError('retry-after-reauth-failed', { status: 0 });
+        }
+      }
+    }
     if (res.status === 401 && token) {
-      /* توکن منقضی — پاک می‌شود تا ورود دوباره انجام شود */
+      /* توکن منقضی و بازیابی ممکن نشد — پاک می‌شود تا ورود دوباره انجام شود */
       setApiToken('');
     }
     throw new ApiError(json?.error || `HTTP ${res.status}`, { status: res.status });
+  }
+  /* v97: سخت‌گیری پاسخ — ۲۰۰ با بدنهٔ غیر JSON (پروکسی/SPA fallback) دیگر به‌عنوان
+     دادهٔ معتبر قبول نمی‌شود؛ caller پیام خطای واضح می‌گیرد نه TypeError بی‌ریشه */
+  if (json === null || typeof json !== 'object') {
+    throw new ApiError('bad-response — server did not return JSON', { status: res.status });
   }
   return json as T;
 }
@@ -267,17 +406,24 @@ export async function apiProbe(timeoutMs = 2500): Promise<boolean> {
 }
 
 export const api = {
-  /** ورود واقعی تلگرام با initData امضاشده */
+  /** ورود واقعی تلگرام با initData امضاشده — v97: نشست برای بازیابی خودکار ثبت می‌شود */
   authTelegram: (initData: string) =>
     request<{ ok: true; token: string; me: ApiMe; serverAdminId: string }>('/api/auth/telegram', {
       method: 'POST',
       body: JSON.stringify({ initData }),
+    }).then((r) => {
+      noteSessionAuth('telegram');
+      return r;
     }),
-  /** ورود وب/مهمان — حساب واقعی روی سرور ولی هرگز ادمین نیست */
+  /** ورود وب/مهمان — حساب واقعی روی سرور ولی هرگز ادمین نیست — v97: نام برای بازیابی ذخیره می‌شود */
   authLocal: (name: string) =>
     request<{ ok: true; token: string; me: ApiMe }>('/api/auth/local', {
       method: 'POST',
       body: JSON.stringify({ name }),
+    }).then((r) => {
+      saveLocalSessionName(name);
+      noteSessionAuth('local');
+      return r;
     }),
   me: () => request<{ ok: true; me: ApiMe }>('/api/me'),
   bootstrap: () => request<BootstrapResp>('/api/club/bootstrap'),

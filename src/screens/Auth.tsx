@@ -127,7 +127,7 @@ export function AuthScreen() {
         </div>
 
         <p className="mt-6 text-center text-[11px] leading-relaxed text-white/35">
-          {t('بمب کلاب · نسخهٔ ۹۶ — دیتابیس واقعی بازیکنان، همگام‌سازی زنده، بدون دمو', 'BombClub · v96 — real player database, live sync, zero demo')}
+          {t('بمب کلاب · نسخهٔ ۹۷ — نشست خودترمیم، بدون خطای فهرست کاربران', 'BombClub · v97 — self-healing session, zero user-list errors')}
         </p>
       </div>
 

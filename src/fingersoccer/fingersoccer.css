@@ -1,0 +1,176 @@
+/* Finger Soccer Pro (fingersoccer) — scoped styles.
+   NOTE: Tailwind is imported globally by src/index.css.
+   The game's original html/body base rules are intentionally omitted —
+   the game lives inside a fixed .fs-bridge container in MiraClub. */
+
+.font-fa {
+  font-family: 'Vazirmatn', 'Nunito', sans-serif;
+}
+
+.font-en {
+  font-family: 'Nunito', 'Vazirmatn', sans-serif;
+}
+
+@keyframes goalPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) rotate(-6deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.1) rotate(2deg);
+  }
+  75% {
+    transform: scale(0.96) rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes chatFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.85);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  85% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.95);
+  }
+}
+
+@keyframes pulseSoft {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(36, 144, 246, 0.55);
+  }
+  50% {
+    transform: scale(1.03);
+    box-shadow: 0 0 14px 3px rgba(36, 144, 246, 0.45);
+  }
+}
+
+.animate-goal-pop {
+  animation: goalPop 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-chat-bubble {
+  animation: chatFloat 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-turn-pill {
+  animation: pulseSoft 2s infinite ease-in-out;
+}
+
+/* Custom subtle scrollbars for settings drawer */
+.custom-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.custom-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
+}
+
+/* ————— MiraClub bridge (full-screen host for the game) ————— */
+.fs-bridge {
+  position: fixed;
+  inset: 0;
+  z-index: 160; /* above menu (90), admin (130), chest reveal (140) */
+  background: #040905;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  font-family: 'Nunito', 'Vazirmatn', sans-serif;
+  touch-action: manipulation;
+}
+.fs-bridge-bar {
+  flex: none;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  padding-top: env(safe-area-inset-top, 0px);
+  box-sizing: content-box;
+  background: linear-gradient(180deg, #0d1c0f, #0a150b);
+  border-bottom: 1px solid rgba(126, 211, 33, 0.22);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+.fs-bridge-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #b8f08e;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fs-bridge > .fs-game-host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.fs-bridge-close {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+  font-family: 'Vazirmatn', sans-serif;
+  color: #241303;
+  background: linear-gradient(160deg, #f3d27c, #d9b45b);
+  border: 1.5px solid #8a6a2a;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5), 0 0 12px rgba(243, 210, 124, 0.22);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.fs-bridge-close:hover {
+  transform: translateY(-1px) scale(1.03);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.55), 0 0 16px rgba(243, 210, 124, 0.35);
+}
+.fs-bridge-close:active {
+  transform: scale(0.95);
+}
+
+/* ————— Menu card (کادر کنار بازی‌ها) ————— */
+.mode-card.fs-card {
+  background:
+    radial-gradient(120% 150% at 85% -10%, rgba(126, 211, 33, 0.14), transparent 55%),
+    linear-gradient(170deg, rgba(14, 74, 42, 0.95), rgba(8, 51, 34, 0.95));
+  border-color: rgba(126, 211, 33, 0.4);
+}
+.mode-card.fs-card:hover {
+  border-color: rgba(126, 211, 33, 0.8);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55), 0 0 16px rgba(126, 211, 33, 0.22);
+}
+.mode-card.fs-card .mode-emblem {
+  background: radial-gradient(circle at 35% 25%, rgba(126, 211, 33, 0.4), rgba(6, 34, 20, 0.8));
+  border-color: rgba(126, 211, 33, 0.55);
+}
+.mode-card.fs-card .mode-title { color: #b8f08e; }
+.mode-card.fs-card .mode-badge {
+  color: #d6ffe6;
+  background: rgba(126, 211, 33, 0.16);
+  border-color: rgba(126, 211, 33, 0.45);
+}
