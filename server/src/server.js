@@ -210,12 +210,12 @@ app.post('/api/bot/webhook', async (req, res) => {
     if (cb) {
       const chatId = cb.message?.chat?.id;
       const tgId = cb.from?.id;
-      if (!chatId) return;
+      if (!chatId) { res.json({ ok: true }); return; }
       if (cb.data === 'daily') {
         const user = tgId ? db.getUser(`tg-${tgId}`) : null;
         if (!user) {
           await botApi('sendMessage', { chat_id: chatId, text: 'اول یه بار وارد بازی شو تا حسابت ساخته بشه، بعد جایزه روزانه رو بگیر 🎁', reply_markup: BOT_MENU });
-          return;
+          res.json({ ok: true }); return;
         }
         const today = new Date().toISOString().slice(0, 10);
         if (user.lastDailyBonus === today) {
@@ -236,11 +236,11 @@ app.post('/api/bot/webhook', async (req, res) => {
         await botApi('sendMessage', { chat_id: chatId, text: '🛟 مشکلی داری؟ همینجا بنویس، ادمین بررسی می‌کنه. یا از داخل بازی تیکت پشتیبانی بفرست.', reply_markup: BOT_MENU });
       }
       botApi('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
-      return;
+      res.json({ ok: true }); return;
     }
     const msg = req.body?.message;
     const text = String(msg?.text || '');
-    if (!msg?.chat?.id || !/^\/(start|play|menu)/.test(text)) return;
+    if (!msg?.chat?.id || !/^\/(start|play|menu)/.test(text)) { res.json({ ok: true }); return; }
     await botApi('sendMessage', {
       chat_id: msg.chat.id,
       text: 'به بمب کلاب خوش اومدی 🎮\nحکم، شلم، نرد و کلی بازی آنلاین با رفقا اینجاست. از منوی زیر انتخاب کن:',
