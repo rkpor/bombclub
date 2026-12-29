@@ -210,7 +210,6 @@ app.post('/api/bot/webhook', async (req, res) => {
     if (cb) {
       const chatId = cb.message?.chat?.id;
       const tgId = cb.from?.id;
-      await botApi('answerCallbackQuery', { callback_query_id: cb.id });
       if (!chatId) return;
       if (cb.data === 'daily') {
         const user = tgId ? db.getUser(`tg-${tgId}`) : null;
@@ -236,6 +235,7 @@ app.post('/api/bot/webhook', async (req, res) => {
       } else if (cb.data === 'support') {
         await botApi('sendMessage', { chat_id: chatId, text: '🛟 مشکلی داری؟ همینجا بنویس، ادمین بررسی می‌کنه. یا از داخل بازی تیکت پشتیبانی بفرست.', reply_markup: BOT_MENU });
       }
+      botApi('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
       return;
     }
     const msg = req.body?.message;
