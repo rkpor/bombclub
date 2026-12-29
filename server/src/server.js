@@ -176,6 +176,7 @@ const GAMES = new Set(['hokm', 'spades', 'shelem', 'backgammon', 'football', 'pa
 const APP_URL = process.env.APP_URL || 'https://bombclub.netlify.app/';
 async function botApi(method, body) {
   const r = await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/${method}`, {
+    signal: AbortSignal.timeout(8000),
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
   });
   return r.json().catch(() => ({}));

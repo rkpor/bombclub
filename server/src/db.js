@@ -71,9 +71,11 @@ const REMOTE_URL = String(process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$
 const REMOTE_TOKEN = String(process.env.UPSTASH_REDIS_REST_TOKEN || '');
 const REMOTE_KEY = 'bombclub:db';
 let remoteSavePromise = null;
+let lastRemoteLoad = 0;
 
 async function remoteCmd(cmd) {
   const r = await fetch(REMOTE_URL, {
+    signal: AbortSignal.timeout(5000),
     method: 'POST',
     headers: { Authorization: `Bearer ${REMOTE_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(cmd),
@@ -101,10 +103,12 @@ function applyParsed(parsed) {
 
 async function ensureLoaded() {
   if (!REMOTE_URL || !REMOTE_TOKEN) return;
+  if (Date.now() - lastRemoteLoad < 3000) return;
   if (remoteSavePromise) { try { await remoteSavePromise; } catch {} }
   try {
     const raw = await remoteCmd(['GET', REMOTE_KEY]);
     if (raw) applyParsed(JSON.parse(raw));
+    lastRemoteLoad = Date.now();
   } catch (e) {
     console.error('[db] remote load failed:', e.message);
   }
