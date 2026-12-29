@@ -192,7 +192,7 @@ async function setupBot() {
       { command: 'play', description: 'ورود مستقیم به بازی' },
       { command: 'menu', description: 'منوی بمب کلاب' },
     ] });
-    await botApi('setWebhook', { url: APP_URL.replace(/\/$/, '') + '/api/bot/webhook', allowed_updates: ['message', 'callback_query'] });
+    await botApi('setWebhook', { url: APP_URL.replace(/\/$/, '') + '/api/bot/webhook', allowed_updates: ['message', 'callback_query', 'pre_checkout_query'] });
     await botApi('setMyShortDescription', { short_description: 'بمب کلاب 🎮 حکم، شلم، نرد و بازی‌های آنلاین با رفقا' });
     console.log('[bot] menu button + commands set');
   } catch (e) { console.error('[bot] setup failed:', e.message); botSetupDone = false; }
@@ -206,6 +206,7 @@ const BOT_MENU = { inline_keyboard: [
   [{ text: '🏆 جدول برترین‌ها', callback_data: 'leaderboard' }, { text: '👥 دعوت رفقا', callback_data: 'invite' }],
   [{ text: '🕹 بازی‌ها', callback_data: 'games' }, { text: '⚔️ تورنمنت‌ها', callback_data: 'tournament' }],
   [{ text: '💎 فروشگاه و VIP', callback_data: 'shop' }, { text: '🔔 اعلان‌ها', callback_data: 'notify' }],
+  [{ text: '🎟 کد هدیه', callback_data: 'promo' }, { text: '⭐ خرید با استارز', callback_data: 'stars' }],
   [{ text: '📖 راهنما و قوانین', callback_data: 'help' }, { text: '🛟 پشتیبانی', callback_data: 'support' }],
 ] };
 app.post('/api/bot/webhook', async (req, res) => {
@@ -257,15 +258,122 @@ app.post('/api/bot/webhook', async (req, res) => {
         await botApi('sendMessage', { chat_id: chatId, text: u ? (u.notifyOptOut ? '🔕 اعلان روزانه خاموش شد.' : '🔔 اعلان روزانه روشن شد؛ هر شب ساعت ۸ خبرت می‌کنیم.') : 'اول وارد بازی شو 🎮', reply_markup: BOT_MENU });
       } else if (cb.data === 'help') {
         await botApi('sendMessage', { chat_id: chatId, text: '📖 راهنما:\n1️⃣ با دکمه ورود به بازی مستقیم وارد شو\n2️⃣ هر روز جایزه روزانه بگیر\n3️⃣ رفقات رو دعوت کن و میز بساز\n4️⃣ ساعت ۸ شب تورنمنت داریم\n\nقانون اصلی: بازی جوانمردانه، بدون توهین 🚫', reply_markup: BOT_MENU });
+      } else if (cb.data === 'promo') {
+        await botApi('sendMessage', { chat_id: chatId, text: '🎟 کد هدیه داری؟ اینجوری بفرست:\n/promo CODE', reply_markup: BOT_MENU });
+      } else if (cb.data === 'stars') {
+        await botApi('sendMessage', { chat_id: chatId, text: '⭐ خرید با Telegram Stars:', reply_markup: { inline_keyboard: [
+          [{ text: '💎 VIP — ۵۰ استارز', callback_data: 'buy_vip' }],
+          [{ text: '🪙 ۵۰۰۰ سکه — ۲۵ استارز', callback_data: 'buy_coins' }],
+        ] } });
+      } else if (cb.data === 'buy_vip' || cb.data === 'buy_coins') {
+        const vip = cb.data === 'buy_vip';
+        await botApi('sendInvoice', { chat_id: chatId,
+          title: vip ? 'VIP بمب کلاب' : '۵۰۰۰ سکه بمب کلاب',
+          description: vip ? 'اشتراک VIP بمب کلاب' : '۵۰۰۰ سکه داخل بازی',
+          payload: cb.data, currency: 'XTR',
+          prices: [{ label: vip ? 'VIP' : 'سکه', amount: vip ? 50 : 25 }] });
       } else if (cb.data === 'support') {
         await botApi('sendMessage', { chat_id: chatId, text: '🛟 مشکلی داری؟ همینجا بنویس، ادمین بررسی می‌کنه. یا از داخل بازی تیکت پشتیبانی بفرست.', reply_markup: BOT_MENU });
       }
       botApi('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
       res.json({ ok: true }); return;
     }
+    const pcq = req.body?.pre_checkout_query;
+    if (pcq) { await botApi('answerPreCheckoutQuery', { pre_checkout_query_id: pcq.id, ok: true }); res.json({ ok: true }); return; }
     const msg = req.body?.message;
     const text = String(msg?.text || '');
-    if (!msg?.chat?.id || !/^\/(start|play|menu)/.test(text)) { res.json({ ok: true }); return; }
+    if (!msg?.chat?.id) { res.json({ ok: true }); return; }
+    /* ضداسپم: حداکثر ۲۰ پیام در دقیقه برای هر کاربر */
+    const nowMs = Date.now();
+    globalThis.__botRate = globalThis.__botRate || new Map();
+    const rateKey = String(msg.from?.id || msg.chat.id);
+    const hits = (globalThis.__botRate.get(rateKey) || []).filter((t) => nowMs - t < 60000);
+    hits.push(nowMs); globalThis.__botRate.set(rateKey, hits);
+    if (hits.length > 20) { res.json({ ok: true }); return; }
+    /* پرداخت موفق استارز */
+    if (msg.successful_payment) {
+      const u = msg.from?.id ? db.getUser(`tg-${msg.from.id}`) : null;
+      if (u) {
+        if (msg.successful_payment.invoice_payload === 'buy_vip') u.vip = { since: nowMs };
+        else u.coins = Math.round(((u.coins || 0) + 5000) * 100) / 100;
+        db.upsertUser(u);
+      }
+      await botApi('sendMessage', { chat_id: msg.chat.id, text: '✅ پرداخت انجام شد، حسابت شارژ شد!', reply_markup: BOT_MENU });
+      res.json({ ok: true }); return;
+    }
+    const isAdmin = isAdminUserId(msg.from?.id);
+    const cmd = (text.match(/^\/(\w+)/) || [])[1] || '';
+    const arg = text.replace(/^\/\w+\s*/, '').trim();
+    if (cmd === 'promo' && arg) {
+      const u = msg.from?.id ? db.getUser(`tg-${msg.from.id}`) : null;
+      const promos = db.state.promos || (db.state.promos = { WELCOME: { coins: 1000, uses: 100000, usedBy: [] } });
+      const pr = promos[arg.toUpperCase()];
+      if (!u) await botApi('sendMessage', { chat_id: msg.chat.id, text: 'اول وارد بازی شو 🎮', reply_markup: BOT_MENU });
+      else if (!pr || pr.uses <= 0) await botApi('sendMessage', { chat_id: msg.chat.id, text: '❌ این کد معتبر نیست یا تموم شده.', reply_markup: BOT_MENU });
+      else if (pr.usedBy.includes(u.id)) await botApi('sendMessage', { chat_id: msg.chat.id, text: 'این کد رو قبلاً استفاده کردی ✅', reply_markup: BOT_MENU });
+      else {
+        pr.uses -= 1; pr.usedBy.push(u.id);
+        u.coins = Math.round(((u.coins || 0) + pr.coins) * 100) / 100;
+        db.upsertUser(u); db.save();
+        await botApi('sendMessage', { chat_id: msg.chat.id, text: `🎟 ${pr.coins} سکه به حسابت اضافه شد! موجودی: ${u.coins}`, reply_markup: BOT_MENU });
+      }
+      res.json({ ok: true }); return;
+    }
+    if (isAdmin && cmd === 'broadcast' && arg) {
+      const users = db.allUsers().filter((u) => u.tgId && !u.banned);
+      let sent = 0;
+      for (const u of users.slice(0, 500)) { const r = await botApi('sendMessage', { chat_id: u.tgId, text: arg, reply_markup: BOT_MENU }); if (r?.ok) sent += 1; }
+      await botApi('sendMessage', { chat_id: msg.chat.id, text: `📣 پیام همگانی برای ${sent} نفر ارسال شد.` });
+      res.json({ ok: true }); return;
+    }
+    if (isAdmin && cmd === 'stats') {
+      const users = db.allUsers();
+      const day = 86400000;
+      const fresh = users.filter((u) => nowMs - (u.createdAt || 0) < day).length;
+      const active = users.filter((u) => nowMs - (u.lastSeen || 0) < day).length;
+      const coins = users.reduce((a, u) => a + (u.coins || 0), 0);
+      await botApi('sendMessage', { chat_id: msg.chat.id, text: `📊 آمار بمب کلاب\n👥 کل کاربرها: ${users.length}\n🆕 جدید امروز: ${fresh}\n🟢 فعال امروز: ${active}\n🪙 مجموع سکه‌ها: ${Math.round(coins)}` });
+      res.json({ ok: true }); return;
+    }
+    if (isAdmin && (cmd === 'ban' || cmd === 'unban') && arg) {
+      const u = db.getUser(`tg-${arg.replace(/\D/g, '')}`);
+      if (u) { u.banned = cmd === 'ban' ? { ts: nowMs } : null; db.upsertUser(u); }
+      await botApi('sendMessage', { chat_id: msg.chat.id, text: u ? (cmd === 'ban' ? `🚫 ${u.name} بن شد.` : `✅ بن ${u.name} برداشته شد.`) : 'کاربر پیدا نشد.' });
+      res.json({ ok: true }); return;
+    }
+    if (isAdmin && cmd === 'addpromo') {
+      const [code, coins, uses] = arg.split(/\s+/);
+      if (code && coins) {
+        const promos = db.state.promos || (db.state.promos = {});
+        promos[code.toUpperCase()] = { coins: Number(coins) || 0, uses: Number(uses) || 100, usedBy: [] };
+        db.save();
+        await botApi('sendMessage', { chat_id: msg.chat.id, text: `🎟 کد ${code.toUpperCase()} ساخته شد: ${coins} سکه، ${uses || 100} بار مصرف.` });
+      }
+      res.json({ ok: true }); return;
+    }
+    if (isAdmin && cmd === 'channel' && arg) {
+      db.state.channelId = arg; db.save();
+      await botApi('sendMessage', { chat_id: msg.chat.id, text: `📢 کانال ${arg} وصل شد؛ برنده‌های روزانه اونجا پست می‌شن. (ربات باید ادمین کانال باشه)` });
+      res.json({ ok: true }); return;
+    }
+    /* رفرال: /start ref_<id> */
+    const refMatch = text.match(/^\/start\s+ref_(\d+)/);
+    if (refMatch && msg.from?.id && String(msg.from.id) !== refMatch[1]) {
+      let u = db.getUser(`tg-${msg.from.id}`);
+      if (!u) { u = newTelegramUser(msg.from); db.upsertUser(u); }
+      if (!u.referredBy) {
+        u.referredBy = refMatch[1];
+        u.coins = Math.round(((u.coins || 0) + 1000) * 100) / 100;
+        db.upsertUser(u);
+        const inviter = db.getUser(`tg-${refMatch[1]}`);
+        if (inviter) {
+          inviter.coins = Math.round(((inviter.coins || 0) + 1000) * 100) / 100;
+          db.upsertUser(inviter);
+          botApi('sendMessage', { chat_id: inviter.tgId, text: '👥 یه رفیق با لینک تو اومد! ۱۰۰۰ سکه جایزه گرفتی 🎁' }).catch(() => {});
+        }
+      }
+    }
+    if (!/^\/(start|play|menu)/.test(text)) { res.json({ ok: true }); return; }
     await botApi('sendMessage', {
       chat_id: msg.chat.id,
       text: 'به بمب کلاب خوش اومدی 🎮\nحکم، شلم، نرد و کلی بازی آنلاین با رفقا اینجاست. از منوی زیر انتخاب کن:',
@@ -288,6 +396,16 @@ app.post('/api/bot/notify-daily', async (req, res) => {
     });
     if (r?.ok) sent += 1;
   }
+  try {
+    const all = db.allUsers();
+    const fresh = all.filter((u) => Date.now() - (u.createdAt || 0) < 86400000).length;
+    const active = all.filter((u) => Date.now() - (u.lastSeen || 0) < 86400000).length;
+    if (CONFIG.adminId) await botApi('sendMessage', { chat_id: CONFIG.adminId, text: `📊 گزارش روزانه بمب کلاب\n👥 کل: ${all.length} | 🆕 جدید: ${fresh} | 🟢 فعال: ${active}` });
+    if (db.state.channelId) {
+      const top = all.filter((u) => !u.banned).sort((a, b) => (b.coins || 0) - (a.coins || 0))[0];
+      if (top) await botApi('sendMessage', { chat_id: db.state.channelId, text: `🏆 برترین بازیکن بمب کلاب: ${top.name} با ${top.coins} سکه!\n🎮 تو هم بیا بازی: https://t.me/bombclub_bot` });
+    }
+  } catch {}
   res.json({ ok: true, sent, total: users.length });
 });
 app.get('/api/bot/status', async (_req, res) => {
