@@ -190,6 +190,7 @@ async function setupBot() {
       { command: 'start', description: 'شروع بازی بمب کلاب' },
       { command: 'play', description: 'ورود مستقیم به بازی' },
     ] });
+    await botApi('setWebhook', { url: APP_URL.replace(/\/$/, '') + '/api/bot/webhook', allowed_updates: ['message'] });
     await botApi('setMyShortDescription', { short_description: 'بمب کلاب 🎮 حکم، شلم، نرد و بازی‌های آنلاین با رفقا' });
     console.log('[bot] menu button + commands set');
   } catch (e) { console.error('[bot] setup failed:', e.message); botSetupDone = false; }
