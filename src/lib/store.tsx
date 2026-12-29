@@ -59,6 +59,8 @@ export type ProfileTab = 'general' | 'progress' | 'friends' | 'wallet' | 'securi
 export type ToastKind = 'success' | 'info' | 'error';
 /** playable ids: real game modes + the finger-football / paintball bridges */
 export type GameId = 'hokm' | 'spades' | 'shelem' | 'backgammon' | 'football' | 'paintball' | 'online-hub';
+/* v98: شناسهٔ بازی‌های آفلاینِ تحت کلید خاموش/روشن — رویدادها و مسیرهای آنلاین خارج هستند */
+const OFFLINE_GAME_GATE = new Set<string>(['hokm', 'shelem', 'spades', 'backgammon', 'football', 'paintball']);
 /** games reachable from the Quick Play screen (بازی سریع) — v79: + پینت‌بال */
 export type QuickGame = 'hokm' | 'spades' | 'shelem' | 'backgammon' | 'football' | 'paintball';
 /** one-shot launch intent from the Quick Play screen → consumed by the Play screen on mount */
@@ -139,6 +141,8 @@ export interface AppApi {
   updateCosmetics: (fn: (prev: StoreState) => StoreState) => void;
   admin: AdminState;
   updateAdmin: (next: AdminState) => void;
+  /** v98: هم‌گام‌سازی کلیدهای پیکربندی مدیریتی با سرور (best-effort) — از هر مسیر مدیریتی */
+  pushAdminConfig: (patch: { offlineGamesOff?: boolean; tickerEnabled?: boolean; shopOpen?: boolean; chatEnabled?: boolean }) => void;
   tour: Tournament | null;
   setTour: (t: Tournament | null) => void;
   ticket: TourTicket | null;
@@ -707,6 +711,15 @@ export function AppProvider({
     setAdmin(next);
     saveAdmin(next);
   }, []);
+  /* ————— v98: push پیکربندی مدیریتی به سرور — فقط دستگاه مالکِ تأییدشده و با نشست زنده —————
+     بهترین‌تلاش و بی‌صدا در خطا؛ از صفحهٔ بازی‌ها و پنل مدیریت هر دو همین مسیر را دارند */
+  const pushAdminConfig = useCallback(
+    (patch: { offlineGamesOff?: boolean; tickerEnabled?: boolean; shopOpen?: boolean; chatEnabled?: boolean }) => {
+      if (!live || !apiState.token || !serverVerified) return;
+      apiClient.adminSetConfig(patch).catch(() => { /* بی‌صدا — بهترین‌تلاش */ });
+    },
+    [live, serverVerified],
+  );
   const setTour = useCallback((t: Tournament | null) => {
     setTourState(t);
     saveTournament(t);
@@ -965,6 +978,25 @@ export function AppProvider({
         setServerUsers(b.users || []);
         /* v93: رجیستری آمار واقعی — لول/برد/دنبال‌کنندهٔ همه از سرور */
         setRealUsersIndex(b.users || []);
+        /* v98: پیکربندی مدیریتی سرور → همهٔ دستگاه‌ها — کلیدهای خاموش/روشن (بازی‌های آفلاین،
+           نوار کادر، فروشگاه، چت کلاب) از حقیقت سرور می‌آیند و درجا اعمال می‌شوند؛
+           یعنی هر تغییری که مدیریت می‌دهد بدون رفرش روی دستگاه همهٔ بازیکنان می‌نشیند. */
+        if (b.config) {
+          const c = b.config;
+          setAdmin((prev) => {
+            const s = prev.settings;
+            const next = {
+              ...s,
+              offlineGamesOff: c.offlineGamesOff === true,
+              tickerEnabled: c.tickerEnabled !== false,
+              storeEnabled: c.shopOpen !== false,
+              clubChatEnabled: c.chatEnabled !== false,
+            };
+            if (next.offlineGamesOff === s.offlineGamesOff && next.tickerEnabled === s.tickerEnabled && next.storeEnabled === s.storeEnabled && next.clubChatEnabled === s.clubChatEnabled) return prev;
+            saveAdmin({ ...prev, settings: next });
+            return { ...prev, settings: next };
+          });
+        }
         /* v93: دوستی و دنبال‌کردن واقعی از حقیقت سرور */
         syncBuddiesFromServer(b.buddies);
         setSocialFollowing((b.socialFollow?.following || []).map((f) => f.name));
@@ -1188,6 +1220,14 @@ export function AppProvider({
     close: () => setOverlay(null),
     gameId,
     openGame: (id) => {
+      /* ————— v98: کلید خاموش/روشن بازی‌های آفلاین — دروازهٔ مرکزی همهٔ ورودی‌ها
+         (صفحهٔ بازی‌ها، کارت‌های خانه، کشو و هر مسیر دیگر) — فقط ۶ بازی آفلاین؛
+         رویدادها (تورنومنت/گنجینه) و مسیرهای آنلاین بی‌تأثیر می‌مانند ————— */
+      if (admin.settings.offlineGamesOff === true && OFFLINE_GAME_GATE.has(id)) {
+        sfx.illegal();
+        showToast('بازی‌های آفلاین موقتاً خاموش است — برای بازی آنلاین به «بازی سریع آنلاین» بروید', 'info');
+        return;
+      }
       /* ————— v65: دروازهٔ اعتبار — افت اعتبار تا ۸۰ یعنی میوت خودکار + جلوگیری از شروع بازی ————— */
       if (admin.settings.creditGateEnabled !== false && tuneBool('gateCreditOpen', true) && role !== 'admin' && !godOn()) { /* v82: کلید استودیو · v89: چشم خدا */
         const cm = creditMuteFor(name || '');
@@ -1274,6 +1314,7 @@ export function AppProvider({
     updateCosmetics,
     admin,
     updateAdmin,
+    pushAdminConfig,
     tour,
     setTour,
     ticket,

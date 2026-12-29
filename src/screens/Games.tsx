@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Gamepad2, Heart, Lock, Play, Search, Sparkles, Trophy, X, Zap } from 'lucide-react';
+import { Gamepad2, Heart, Lock, Play, Power, Search, Sparkles, Trophy, WifiOff, X, Zap } from 'lucide-react';
 import { useApp } from '@/lib/store';
 import { useLang } from '@/lib/i18n';
 import { tuneBool, tuneStr, useTuneVersion } from '@/lib/tune'; /* v81: استودیو به‌روزرسانی */
@@ -58,6 +58,21 @@ export function GamesScreen() {
   });
   const featured = CATALOG[0];
   const globalOff = admin.settings.maintenance;
+  /* v98: کلید خاموش/روشن بازی‌های آفلاین — از صفحهٔ بازی‌ها (مدیریت) و پنل مدیریت */
+  const offlineOff = admin.settings.offlineGamesOff === true;
+  const toggleOfflineGames = () => {
+    const next = !offlineOff;
+    /* v98: هم‌گامی کامل — حافظهٔ محلی + دیتابیس سرور (با SSE به همهٔ دستگاه‌ها push می‌شود) */
+    app.updateAdmin({ ...admin, settings: { ...admin.settings, offlineGamesOff: next } });
+    app.pushAdminConfig({ offlineGamesOff: next });
+    sfx.click();
+    app.showToast(
+      next
+        ? 'بازی‌های آفلاین خاموش شد — روی همهٔ دستگاه‌ها درجا اعمال می‌شود'
+        : 'بازی‌های آفلاین روشن شد — همهٔ بازی‌ها در دسترس است',
+      next ? 'info' : 'success',
+    );
+  };
   /* v82: آستانهٔ قفل بازی‌ها از استودیو — صفر یعنی فقط انرژی صفر مطلق */
   const lowPct = Math.max(0, Math.round(tuneNum('gateLowHealthPct', 0)));
   const batteryEmpty = admin.settings.healthEnabled && !app.isAdmin && app.health <= lowPct;
@@ -65,12 +80,54 @@ export function GamesScreen() {
   return (
     <ScreenScroll>
       <TopBar />
-      <div className="mb-3 mt-1 flex items-end justify-between">
-        <h1 className="text-[26px] font-bold">{t('بازی‌ها', 'Games')}</h1>
-        <span className="pb-1 text-[12.5px] text-white/45">
+      {/* ————— v98: عنوان صریح «بازی‌های آفلاین» + کلید خاموش/روشن (مدیریت) ————— */}
+      <div className="mb-3 mt-1 flex items-end justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h1 className="text-[26px] font-bold">{t('بازی‌های آفلاین', 'Offline games')}</h1>
+            <span className="flex shrink-0 items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-[10px] font-black text-violet-200">
+              <WifiOff size={10} />
+              {t('آفلاین', 'Offline')}
+            </span>
+          </div>
+          <p className="mt-1 text-[11.5px] leading-snug text-white/45">
+            {t('همین‌جا روی دستگاه شما و مقابل ربات میرا — بدون اینترنت و بدون انتظار', 'Right on your device against Mira bots — no internet, no waiting')}
+          </p>
+        </div>
+        <span className="shrink-0 pb-1 text-[12.5px] text-white/45">
           {num(list.length)} {t('بخش', 'items')}
         </span>
       </div>
+
+      {app.isAdmin && (
+        <button
+          type="button"
+          data-testid="offline-games-switch"
+          onClick={toggleOfflineGames}
+          className={cn(
+            'mt-1 flex w-full items-center gap-2.5 rounded-[20px] border px-4 py-3 text-start transition active:scale-[0.985]',
+            offlineOff ? 'border-rose-400/35 bg-rose-500/[0.12]' : 'border-emerald-400/25 bg-emerald-500/[0.08] hover:bg-emerald-500/[0.12]',
+          )}
+        >
+          <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-[14px]', offlineOff ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300')}>
+            <Power size={17} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <b className="block text-[13px] font-black">{offlineOff ? t('روشن کردن بازی‌های آفلاین', 'Turn offline games back on') : t('خاموش کردن بازی‌های آفلاین', 'Turn offline games off')}</b>
+            <small className="mt-0.5 block text-[10.5px] text-white/45">{t('فقط مدیر می‌بیند — روی همهٔ دستگاه‌ها درجا اعمال می‌شود', 'Only you see this — applies to every device instantly')}</small>
+          </span>
+          <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-black', offlineOff ? 'bg-rose-500/25 text-rose-200' : 'bg-emerald-500/25 text-emerald-200')}>
+            {offlineOff ? t('خاموش', 'Off') : t('روشن', 'On')}
+          </span>
+        </button>
+      )}
+
+      {!app.isAdmin && offlineOff && (
+        <div className="mt-1 flex items-center gap-2 rounded-[20px] border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-[12.5px] text-amber-200">
+          <Power size={14} className="shrink-0" />
+          {t('بازی‌های آفلاین موقتاً خاموش است — برای بازی آنلاین به «بازی سریع آنلاین» بروید', 'Offline games are temporarily off — for online play head to Quick online play')}
+        </div>
+      )}
 
       <label className="glass search-bar flex h-12 items-center gap-2.5 rounded-full px-4">
         <Search size={18} className="shrink-0 text-white/45" />
@@ -165,10 +222,11 @@ export function GamesScreen() {
             </div>
             <button
               onClick={() => openGame('hokm')}
-              className="btn-primary group/btn relative flex h-12 w-fit items-center gap-2 overflow-hidden rounded-full px-6 text-[14.5px] font-bold transition active:scale-95"
+              disabled={offlineOff || globalOff}
+              className="btn-primary group/btn relative flex h-12 w-fit items-center gap-2 overflow-hidden rounded-full px-6 text-[14.5px] font-bold transition active:scale-95 disabled:opacity-45"
             >
               <Gamepad2 size={17} />
-              {t('همین الان بازی کن', 'Play now')}
+              {offlineOff || globalOff ? t('بازی آفلاین خاموش است', 'Offline play is off') : t('همین الان بازی کن', 'Play now')}
             </button>
           </div>
         </div>
@@ -176,7 +234,7 @@ export function GamesScreen() {
 
       <motion.div layout className="mt-4 grid grid-cols-2 gap-3">
         {list.map((g, gi) => (
-          <GameCard key={g.id} game={g} idx={gi} globalOff={globalOff} batteryEmpty={batteryEmpty} disabled={!sectionEnabled(g.section)} onOpen={() => openGame(g.id as 'hokm')} />
+          <GameCard key={g.id} game={g} idx={gi} globalOff={globalOff} offlineOff={offlineOff} batteryEmpty={batteryEmpty} disabled={!sectionEnabled(g.section)} onOpen={() => openGame(g.id as 'hokm')} />
         ))}
       </motion.div>
 
@@ -236,7 +294,7 @@ export function GamesScreen() {
   );
 }
 
-function GameCard({ game, idx, globalOff, batteryEmpty, disabled, onOpen }: { game: CatalogGame; idx: number; globalOff: boolean; batteryEmpty: boolean; disabled: boolean; onOpen: () => void }) {
+function GameCard({ game, idx, globalOff, offlineOff, batteryEmpty, disabled, onOpen }: { game: CatalogGame; idx: number; globalOff: boolean; offlineOff: boolean; batteryEmpty: boolean; disabled: boolean; onOpen: () => void }) {
   const { t, num, tl, digits, isFa } = useLang();
   const { favorites, toggleFav, name: playerName } = useApp();
   /* v58: رنک شخصی همین بازی — با امتیاز صفر چیپ نمی‌گیرد تا کارت تازه‌کار شلوغ نشود */
@@ -246,6 +304,8 @@ function GameCard({ game, idx, globalOff, batteryEmpty, disabled, onOpen }: { ga
   const rankPos = rankStats.pts > 0 ? gameRankLeaderboard(game.id, 9999).findIndex((r) => r.name === (playerName || 'بازیکن')) + 1 : 0;
   const fav = favorites.includes(game.id);
   const off = disabled || (globalOff && !game.special);
+  /* v98: کلید خاموش/روشن بازی‌های آفلاین — فقط بازی‌های آفلاین قفل می‌شوند، رویدادها نه */
+  const offlineLocked = offlineOff && !game.special;
   const batteryLocked = batteryEmpty && !game.special;
   const accent = game.cover?.from ?? '#7c3aed';
   const accent2 = game.cover?.to ?? '#1e1b4b';
@@ -257,15 +317,16 @@ function GameCard({ game, idx, globalOff, batteryEmpty, disabled, onOpen }: { ga
       transition={{ delay: Math.min(idx * 0.045, 0.4), duration: 0.35, ease: 'easeOut' }}
       role="button"
       tabIndex={0}
-      onClick={() => { if (!batteryLocked) onOpen(); }}
+      onClick={() => { if (!batteryLocked) onOpen(); /* v98: قفل آفلاین با توست مرکزی بازخورد می‌دهد */ }}
       onKeyDown={(e) => e.key === 'Enter' && !batteryLocked && onOpen()}
       data-testid={`game-card-${game.id}`}
       aria-label={tl(game.name)}
       title={tl(game.name)}
       className={cn(
         'game-card group relative cursor-pointer overflow-hidden rounded-[24px] border border-white/10 transition active:scale-[0.97]',
-        (off || batteryLocked) && 'saturate-50',
+        (off || batteryLocked || offlineLocked) && 'saturate-50',
         batteryLocked && 'cursor-not-allowed opacity-75',
+        offlineLocked && 'cursor-not-allowed opacity-70',
       )}
       style={{
         background: `linear-gradient(165deg, ${accent}38 0%, ${accent}14 42%, #14102a 100%)`,
@@ -337,6 +398,12 @@ function GameCard({ game, idx, globalOff, batteryEmpty, disabled, onOpen }: { ga
               🛠️ {ts82('gateMaintText', '').trim() || t('حالت تعمیر', 'Maintenance')}
             </span>
           )}
+          {offlineLocked && !off && (
+            <span data-testid="offline-lock" className="absolute inset-x-3 top-1/2 mx-auto flex w-fit -translate-y-1/2 items-center gap-1.5 rounded-full bg-black/75 px-3 py-1.5 text-[10.5px] font-bold text-violet-200 ring-1 ring-violet-400/40 backdrop-blur">
+              <Power size={11} />
+              {t('بازی‌های آفلاین خاموش است', 'Offline games are off')}
+            </span>
+          )}
           {batteryLocked && !off && (
             <span className="absolute inset-x-3 top-1/2 mx-auto flex w-fit -translate-y-1/2 items-center gap-1.5 rounded-full bg-black/75 px-3 py-1.5 text-[10.5px] font-bold text-rose-200 ring-1 ring-rose-400/40 backdrop-blur" data-testid="battery-lock">
               <Lock size={11} />
@@ -387,11 +454,11 @@ function GameCard({ game, idx, globalOff, batteryEmpty, disabled, onOpen }: { ga
             <span
               className={cn(
                 'flex h-8 items-center gap-1.5 rounded-full px-3 text-[11.5px] font-extrabold shadow-lg transition active:scale-95',
-                off || batteryLocked ? 'bg-white/10 text-white/50' : 'bg-linear-to-b from-white to-white/85 text-[#161228] group-hover:shadow-[0_6px_18px_-4px_rgba(255,255,255,.35)]',
+                off || batteryLocked || offlineLocked ? 'bg-white/10 text-white/50' : 'bg-linear-to-b from-white to-white/85 text-[#161228] group-hover:shadow-[0_6px_18px_-4px_rgba(255,255,255,.35)]',
               )}
             >
-              {batteryLocked ? <Lock size={12} /> : <Play size={12} fill="currentColor" />}
-              {batteryLocked ? t('قفل', 'Locked') : t('شروع', 'Play')}
+              {batteryLocked ? <Lock size={12} /> : offlineLocked ? <Power size={12} /> : <Play size={12} fill="currentColor" />}
+              {batteryLocked ? t('قفل', 'Locked') : offlineLocked ? t('خاموش', 'Off') : t('شروع', 'Play')}
             </span>
             {game.players > 0 ? (
               <span className="flex shrink-0 items-center gap-1 rounded-full bg-black/40 px-2 py-1 text-[10px] font-bold tabular-nums backdrop-blur">

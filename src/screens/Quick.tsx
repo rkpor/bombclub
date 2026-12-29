@@ -80,7 +80,14 @@ export function QuickScreen() {
             <Zap size={24} fill="currentColor" className="text-white" />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-[23px] font-black leading-tight">{t('بازی سریع', 'Quick play')}</h1>
+            {/* v98: عنوان صریح «بازی سریع آنلاین» — بازیکن بداند این مسیر آنلاین و با حریف واقعی است */}
+            <div className="flex items-center gap-2">
+              <h1 className="text-[23px] font-black leading-tight">{t('بازی سریع آنلاین', 'Quick online play')}</h1>
+              <span className="flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-200">
+                <Globe size={10} />
+                {t('آنلاین', 'Online')}
+              </span>
+            </div>
             <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-black/35 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300 backdrop-blur">
               <span className="relative flex h-1.5 w-1.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -117,7 +124,7 @@ export function QuickScreen() {
       <SectionHeader
         title={t('بنر بازی‌ها', 'Game banners')}
         icon={<Zap size={18} className="text-emerald-400" />}
-        action={t('بازی‌ها', 'Games')}
+        action={t('بازی‌های آفلاین', 'Offline games')}
         onAction={() => navigate('games')}
       />
       <div className="mt-3 space-y-3.5">
@@ -190,7 +197,7 @@ export function QuickScreen() {
           )}
         </p>
       </div>
-      <div className="pb-2 pt-1 text-center text-[11px] text-white/30">{digits('BombClub · v95')} {t('· بازی سریع', '· Quick play')}</div>
+      <div className="pb-2 pt-1 text-center text-[11px] text-white/30">{digits('BombClub · v98')} {t('· بازی سریع آنلاین', '· Quick online play')}</div>
 
       {/* ————— launch config sheet ————— */}
       <Sheet open={!!sel} onClose={() => setSel(null)}>

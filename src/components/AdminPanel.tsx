@@ -29,6 +29,7 @@ import {
   Palette,
   Play,
   Plus,
+  Power,
   Radar,
   RefreshCcw,
   Rocket,
@@ -917,7 +918,7 @@ export function AdminPanel({
 
   /* ————— v92: هم‌گام‌سازی تنظیمات کلیددار با سرور — بهترین‌تلاش و بی‌صدا در خطا ————— */
   const apiSetConfig = useCallback(
-    (patch: { tickerEnabled?: boolean; shopOpen?: boolean; chatEnabled?: boolean; roomsEnabled?: boolean; vipPriceCoins?: number; coinPerWin?: number; coinPerDraw?: number }) => {
+    (patch: { tickerEnabled?: boolean; shopOpen?: boolean; chatEnabled?: boolean; roomsEnabled?: boolean; vipPriceCoins?: number; coinPerWin?: number; coinPerDraw?: number; offlineGamesOff?: boolean }) => {
       if (!liveMode) return;
       api.adminSetConfig(patch).catch(() => { /* بی‌صدا — بهترین‌تلاش */ });
     },
@@ -944,9 +945,10 @@ export function AdminPanel({
           storeEnabled: c.shopOpen,
           clubChatEnabled: c.chatEnabled,
           vipPrice: Math.max(0, Math.min(9999, Math.round(c.vipPriceCoins || 0))),
+          offlineGamesOff: c.offlineGamesOff === true, /* v98 */
         };
         /* فقط وقتی واقعاً تفاوت هست commit می‌شود تا حلقهٔ بی‌پایان نسازد */
-        if (nextSettings.tickerEnabled !== s.tickerEnabled || nextSettings.storeEnabled !== s.storeEnabled || nextSettings.clubChatEnabled !== s.clubChatEnabled || nextSettings.vipPrice !== s.vipPrice) {
+        if (nextSettings.tickerEnabled !== s.tickerEnabled || nextSettings.storeEnabled !== s.storeEnabled || nextSettings.clubChatEnabled !== s.clubChatEnabled || nextSettings.vipPrice !== s.vipPrice || nextSettings.offlineGamesOff !== s.offlineGamesOff) {
           onChange({ ...adminRef.current, settings: nextSettings });
         }
       })
@@ -5358,6 +5360,19 @@ export function AdminPanel({
 
         {tab === "settings" && (
           <>
+            {/* ————— v98: کلید خاموش/روشن کل بازی‌های آفلاین — همگام با سرور و همهٔ دستگاه‌ها ————— */}
+            <ACard icon={Power} title="بازی‌های آفلاین — خاموش/روشنِ کل بخش" tone={admin.settings.offlineGamesOff ? "violet" : "emerald"} className={admin.settings.offlineGamesOff ? "ring-1 ring-violet-400/40" : ""}>
+              <div className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2.5">
+                <span className="text-[12.5px] font-semibold">
+                  {admin.settings.offlineGamesOff ? "بازی‌های آفلاین خاموش است" : "بازی‌های آفلاین فعال است"}
+                  <small className="ms-2 text-[10.5px] font-medium text-white/40">حکم، شلم، اسپیک، نرد، فوتبال، پینت‌بال — رویدادها و بازی سریع آنلاین بی‌تأثیر</small>
+                </span>
+                <Toggle checked={!admin.settings.offlineGamesOff} onChange={(v) => { updateSetting("offlineGamesOff", !v); apiSetConfig({ offlineGamesOff: !v }); setSettingsMsg("بازی‌های آفلاین روی همهٔ دستگاه‌ها درجا اعمال شد"); sfx.click(); }} />
+              </div>
+              <p className="mt-2 text-[10.5px] leading-relaxed text-white/40">
+                با خاموش‌کردن، کارت‌های بازی آفلاین روی صفحهٔ «بازی‌های آفلاین» همهٔ بازیکنان قفل می‌شود و ورود از هر مسیر دیگری (خانه، کشو و…) هم بسته می‌شود؛ برچسب «بازی سریع آنلاین» راهنمای بازیکنان برای بازی آنلاین می‌ماند.
+              </p>
+            </ACard>
             <ACard icon={AlertTriangle} title="حالت تعمیر بخش‌ها — خاموش/روشنِ تک‌به‌تک" tone={admin.settings.maintenance ? "violet" : "amber"} className={admin.settings.maintenance ? "ring-1 ring-violet-400/40" : ""}>
               <div className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2.5">
                 <span className="text-[12.5px] font-semibold">

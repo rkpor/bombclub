@@ -17,6 +17,8 @@ const DEFAULT_CONFIG = {
   vipPriceCoins: 2500,
   coinPerWin: 100,
   coinPerDraw: 40,
+  /* v98: کلید خاموش/روشن بازی‌های آفلاین — با bootstrap/SSE به همهٔ دستگاه‌ها می‌رسد */
+  offlineGamesOff: false,
 };
 
 function emptyState() {

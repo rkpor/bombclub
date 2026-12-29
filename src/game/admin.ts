@@ -185,6 +185,11 @@ export interface AdminSettings {
   /* ————— v89: نوار پیام ناظران و مدیران ————— */
   /** کلید خاموش/روشن کل نوار حرکتی بالای صفحه‌ها */
   tickerEnabled: boolean;
+  /* ————— v98: کلید خاموش/روشن کل بخش «بازی‌های آفلاین» —————
+     وقتی روشن است (true) همهٔ بازی‌های آفلاین (حکم، شلم، اسپیک، نرد، فوتبال، پینت‌بال)
+     خاموش می‌شوند؛ رویدادها (تورنومنت/گنجینه) و بازی سریع آنلاین بی‌تأثیر می‌مانند.
+     این کلید روی سرور هم همگام می‌شود و با bootstrap به همهٔ دستگاه‌ها می‌رسد. */
+  offlineGamesOff: boolean;
 }
 
 /** the toggleable sections of the club (حالت تعمیر بخش‌ها) */
@@ -322,6 +327,8 @@ const seedSettings: AdminSettings = {
   event2x: { on: false, xp: true, rank: true, gold: true, until: 0 },
   /* v89: نوار پیام ناظران و مدیران — کلید خاموش/روشن کل نوار حرکتی */
   tickerEnabled: true,
+  /* v98: بازی‌های آفلاین به‌صورت پیش‌فرض روشن‌اند */
+  offlineGamesOff: false,
 };
 
 const seedStorePrices: Record<string, number> = {};

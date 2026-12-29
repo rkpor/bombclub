@@ -108,8 +108,9 @@ export function Drawer() {
     TREASURE_CHESTS.some((c) => treasure.played >= c.threshold && !treasure.claimed.includes(c.id));
   const items: { icon: LucideIcon; label: string; go: () => void; badge?: string; hidden?: boolean; lock?: boolean; dot?: boolean }[] = [
     { icon: House, label: t('خانه', 'Home'), go: () => navigate('home') },
-    { icon: Gamepad2, label: t('بازی‌ها', 'Games'), go: () => navigate('games') },
-    { icon: Zap, label: t('بازی سریع', 'Quick play'), go: () => navigate('quick') },
+    /* v98: برچسب صریح «آفلاین» — بازیکن بداند این بازی‌ها روی دستگاه خودش و مقابل ربات است */
+    { icon: Gamepad2, label: t('بازی‌های آفلاین', 'Offline games'), go: () => navigate('games') },
+    { icon: Zap, label: t('بازی سریع آنلاین', 'Quick online play'), go: () => navigate('quick') },
     { icon: Users, label: t('باشگاه آنلاین', 'Online club'), go: () => play('online-hub'), hidden: !sectionEnabled('online') },
     {
       icon: Trophy,

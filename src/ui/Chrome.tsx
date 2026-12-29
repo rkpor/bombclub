@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Bell, Gamepad2, House, Menu, MessageCircleMore, User, Users, Zap } from 'lucide-react';
+import { ArrowLeft, Bell, House, Menu, MessageCircleMore, ShoppingBag, User, Users, Zap } from 'lucide-react';
 import { useApp, type Screen } from '@/lib/store';
 import { useLang } from '@/lib/i18n';
 import { fmtMG, fmtNum } from '@/game/format';
@@ -160,14 +160,19 @@ export function TopBar() {
    v68 فیکس ریشه‌ای «دوتا رو هم هستن» (گزارش کاربر): حلقهٔ چرخان بنفش که ۸۰px می‌شد و روی
    دکمه‌های «بازی‌ها» و «باشگاه آنلاین» می‌افتاد حذف و حلقهٔ نواری به داخل خود گوی منتقل شد
    (۶۴px، کاملاً داخل خانهٔ ۷۴px وسط) — به‌علاوه فاصلهٔ امن بین ستون‌ها، هاور لِیِفت هر دکمه،
-   قرص فعال با جاروب نور و نقطهٔ نئون نبض‌دار. */
+   قرص فعال با جاروب نور و نقطهٔ نئون نبض‌دار.
+   v98 (گزارش کاربر): ۱) گوی وسط حالا برچسب صریح «بازی سریع آنلاین» دارد و صفحهٔ بازی‌ها
+   با عنوان «بازی‌های آفلاین» شناخته می‌شود تا بازیکنان دقیقاً بدانند کدام‌کدام آنلاین است.
+   ۲) جای دکمهٔ «بازی‌ها» در نوار پایین، دکمهٔ «فروشگاه» نشسته است (بازی‌های آفلاین از
+   خانه، کشو و بازی سریع در دسترس است)؛ وقتی مدیریت فروشگاه را بسته باشد، دکمه با نشان
+   «بسته» کم‌رنگ می‌شود. */
 export function BottomNav() {
-  const { screen, navigate } = useApp();
+  const { screen, navigate, open, sectionEnabled } = useApp();
   const { t } = useLang();
   const { framed } = useShell();
+  const storeOff = !sectionEnabled('store');
   const items: { key: Screen; icon: typeof House; label: string }[] = [
     { key: 'home', icon: House, label: t('خانه', 'Home') },
-    { key: 'games', icon: Gamepad2, label: t('بازی‌ها', 'Games') },
     { key: 'live', icon: Users, label: t('باشگاه آنلاین', 'Online club') },
     { key: 'profile', icon: User, label: t('پروفایل', 'Profile') },
   ];
@@ -192,6 +197,27 @@ export function BottomNav() {
       </button>
     );
   };
+  /* v98: دکمهٔ فروشگاه در نوار پایین — همان جای قبلی «بازی‌ها» */
+  const shopItem = (
+    <button
+      onClick={() => open('store')}
+      data-testid="nav-store"
+      aria-label={t('فروشگاه — خرید با بمب گلد', 'Shop — buy with BombGold')}
+      className={cn('nav-item group relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[19px] transition-colors hover:bg-white/[.045] active:scale-95', storeOff && 'opacity-50')}
+    >
+      <span className="relative">
+        <ShoppingBag size={20} strokeWidth={2} className="transition group-hover:scale-108 group-hover:text-white/80 text-white/45" />
+        {storeOff && (
+          <span className="absolute -top-1.5 -end-2.5 rounded-full bg-rose-500/90 px-1 text-[8px] font-black text-white shadow" aria-hidden>
+            {t('بسته', 'Closed')}
+          </span>
+        )}
+      </span>
+      <span className="relative max-w-full truncate px-1 text-[10.5px] font-medium tabular-nums transition text-white/45 group-hover:text-white/80">
+        {t('فروشگاه', 'Shop')}
+      </span>
+    </button>
+  );
   return (
     <motion.div
       initial={{ y: 90, opacity: 0 }}
@@ -203,23 +229,25 @@ export function BottomNav() {
     >
       <div className="nav-dock pointer-events-auto relative">
         <nav className="relative flex h-[72px] items-stretch gap-1 px-1.5">
-          {items.slice(0, 2).map(renderItem)}
+          {items.slice(0, 1).map(renderItem)}
+          {shopItem}
           {/* v68: خانهٔ وسط ۷۴px — حلقهٔ چرخان داخل خود گوی است و دیگر روی همسایه‌ها نمی‌افتد */}
           <div className="relative flex w-[74px] shrink-0 justify-center">
             <span className="animate-glow absolute -top-3.5 h-[50px] w-[50px] rounded-full bg-emerald-500/25 blur-lg" aria-hidden />
             <button
               onClick={() => navigate('quick')}
-              aria-label="بازی سریع — انتخاب بازی و اتصال آنلاین آنی"
-              title={t('بازی سریع — انتخاب بازی و اتصال آنلاین آنی', 'Quick play — pick a game and go online instantly')}
+              aria-label="بازی سریع آنلاین — انتخاب بازی و اتصال آنی به حریف واقعی"
+              title={t('بازی سریع آنلاین — حریف واقعی، همین حالا', 'Quick play online — real opponents, right now')}
               data-testid="quick-orb"
               className="btn-primary qp-orb absolute -top-[16px] grid h-[54px] w-[54px] place-items-center rounded-full ring-4 ring-[#0c0a1c] transition active:scale-90"
             >
               <span className="qp-orb-ring" aria-hidden />
               <Zap size={23} fill="currentColor" className="relative text-white drop-shadow-[0_2px_6px_rgba(0,0,0,.35)]" />
             </button>
-            <span className="absolute bottom-1.5 text-[10px] font-medium text-white/60">{t('بازی سریع', 'Quick play')}</span>
+            {/* v98: برچسب صریح «آنلاین» — بازیکن بداند این مسیر آنلاین است */}
+            <span className="absolute bottom-1 whitespace-nowrap text-[9.5px] font-semibold text-white/65">{t('بازی سریع آنلاین', 'Quick online')}</span>
           </div>
-          {items.slice(2).map(renderItem)}
+          {items.slice(1).map(renderItem)}
         </nav>
       </div>
     </motion.div>
