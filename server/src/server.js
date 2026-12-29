@@ -190,6 +190,7 @@ async function setupBot() {
     await botApi('setMyCommands', { commands: [
       { command: 'start', description: 'شروع بازی بمب کلاب' },
       { command: 'play', description: 'ورود مستقیم به بازی' },
+      { command: 'menu', description: 'منوی بمب کلاب' },
     ] });
     await botApi('setWebhook', { url: APP_URL.replace(/\/$/, '') + '/api/bot/webhook', allowed_updates: ['message', 'callback_query'] });
     await botApi('setMyShortDescription', { short_description: 'بمب کلاب 🎮 حکم، شلم، نرد و بازی‌های آنلاین با رفقا' });
@@ -201,8 +202,11 @@ setupBot();
 /* منوی ربات + webhook: /start، جایزه روزانه، دعوت، تورنمنت، پشتیبانی */
 const BOT_MENU = { inline_keyboard: [
   [{ text: '🎮 ورود به بازی', web_app: { url: APP_URL } }],
-  [{ text: '🎁 جایزه روزانه', callback_data: 'daily' }, { text: '👥 دعوت رفقا', callback_data: 'invite' }],
-  [{ text: '🏆 تورنمنت‌ها', callback_data: 'tournament' }, { text: '🛟 پشتیبانی', callback_data: 'support' }],
+  [{ text: '🎁 جایزه روزانه', callback_data: 'daily' }, { text: '👤 پروفایل من', callback_data: 'profile' }],
+  [{ text: '🏆 جدول برترین‌ها', callback_data: 'leaderboard' }, { text: '👥 دعوت رفقا', callback_data: 'invite' }],
+  [{ text: '🕹 بازی‌ها', callback_data: 'games' }, { text: '⚔️ تورنمنت‌ها', callback_data: 'tournament' }],
+  [{ text: '💎 فروشگاه و VIP', callback_data: 'shop' }, { text: '🔔 اعلان‌ها', callback_data: 'notify' }],
+  [{ text: '📖 راهنما و قوانین', callback_data: 'help' }, { text: '🛟 پشتیبانی', callback_data: 'support' }],
 ] };
 app.post('/api/bot/webhook', async (req, res) => {
   try {
@@ -232,6 +236,27 @@ app.post('/api/bot/webhook', async (req, res) => {
           reply_markup: BOT_MENU });
       } else if (cb.data === 'tournament') {
         await botApi('sendMessage', { chat_id: chatId, text: '🏆 تورنمنت‌های بمب کلاب داخل بازی برگزار می‌شن؛ هر روز ساعت ۸ شب منتظرتیم! برای شرکت وارد بازی شو.', reply_markup: BOT_MENU });
+      } else if (cb.data === 'profile') {
+        const u = tgId ? db.getUser(`tg-${tgId}`) : null;
+        const text = u
+          ? `👤 پروفایل تو\n\n🏷 نام: ${u.name}\n🪙 سکه: ${u.coins}\n⭐ امتیاز: ${u.xp || 0}\n🏅 برد: ${u.wins || 0} | باخت: ${u.losses || 0}\n💎 VIP: ${u.vip ? 'فعال' : 'نداری'}`
+          : 'هنوز حسابی نداری؛ اول یه بار وارد بازی شو 🎮';
+        await botApi('sendMessage', { chat_id: chatId, text, reply_markup: BOT_MENU });
+      } else if (cb.data === 'leaderboard') {
+        const top = db.allUsers().filter((u) => !u.banned).sort((a, b) => (b.coins || 0) - (a.coins || 0)).slice(0, 10);
+        const medals = ['🥇', '🥈', '🥉'];
+        const lines = top.map((u, i) => `${medals[i] || `${i + 1}.`} ${u.name} — ${u.coins} سکه`);
+        await botApi('sendMessage', { chat_id: chatId, text: `🏆 برترین‌های بمب کلاب\n\n${lines.join('\n') || 'هنوز کسی نیست!'}`, reply_markup: BOT_MENU });
+      } else if (cb.data === 'games') {
+        await botApi('sendMessage', { chat_id: chatId, text: '🕹 بازی‌های بمب کلاب:\n\n🃏 حکم و شلم\n🎲 نرد\n⚽ فوتبال انگشتی\n🔫 پینت‌بال\n\nهمه آنلاین با رفقا؛ وارد بازی شو و میز بساز!', reply_markup: BOT_MENU });
+      } else if (cb.data === 'shop') {
+        await botApi('sendMessage', { chat_id: chatId, text: '💎 فروشگاه و VIP داخل بازی فعاله:\nسکه، آیتم‌های ویژه و اشتراک VIP رو از بخش فروشگاه بازی بخر.', reply_markup: BOT_MENU });
+      } else if (cb.data === 'notify') {
+        const u = tgId ? db.getUser(`tg-${tgId}`) : null;
+        if (u) { u.notifyOptOut = !u.notifyOptOut; db.upsertUser(u); }
+        await botApi('sendMessage', { chat_id: chatId, text: u ? (u.notifyOptOut ? '🔕 اعلان روزانه خاموش شد.' : '🔔 اعلان روزانه روشن شد؛ هر شب ساعت ۸ خبرت می‌کنیم.') : 'اول وارد بازی شو 🎮', reply_markup: BOT_MENU });
+      } else if (cb.data === 'help') {
+        await botApi('sendMessage', { chat_id: chatId, text: '📖 راهنما:\n1️⃣ با دکمه ورود به بازی مستقیم وارد شو\n2️⃣ هر روز جایزه روزانه بگیر\n3️⃣ رفقات رو دعوت کن و میز بساز\n4️⃣ ساعت ۸ شب تورنمنت داریم\n\nقانون اصلی: بازی جوانمردانه، بدون توهین 🚫', reply_markup: BOT_MENU });
       } else if (cb.data === 'support') {
         await botApi('sendMessage', { chat_id: chatId, text: '🛟 مشکلی داری؟ همینجا بنویس، ادمین بررسی می‌کنه. یا از داخل بازی تیکت پشتیبانی بفرست.', reply_markup: BOT_MENU });
       }
@@ -253,7 +278,7 @@ app.post('/api/bot/webhook', async (req, res) => {
 /* نوتیف روزانه ساعت ۲۰ تهران: Netlify Scheduled Function این را صدا می‌زند */
 app.post('/api/bot/notify-daily', async (req, res) => {
   if (req.headers['x-bot-secret'] !== CONFIG.sessionSecret) return res.status(403).json({ error: 'forbidden' });
-  const users = db.allUsers().filter((u) => u.tgId && !u.banned);
+  const users = db.allUsers().filter((u) => u.tgId && !u.banned && !u.notifyOptOut);
   let sent = 0;
   for (const u of users.slice(0, 500)) {
     const r = await botApi('sendMessage', {
