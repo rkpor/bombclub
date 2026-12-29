@@ -204,7 +204,6 @@ const BOT_MENU = { inline_keyboard: [
   [{ text: '🏆 تورنمنت‌ها', callback_data: 'tournament' }, { text: '🛟 پشتیبانی', callback_data: 'support' }],
 ] };
 app.post('/api/bot/webhook', async (req, res) => {
-  res.json({ ok: true });
   try {
     const cb = req.body?.callback_query;
     if (cb) {
@@ -247,6 +246,7 @@ app.post('/api/bot/webhook', async (req, res) => {
       reply_markup: BOT_MENU,
     });
   } catch (e) { console.error('[bot] webhook failed:', e.message); }
+  res.json({ ok: true });
 });
 
 /* نوتیف روزانه ساعت ۲۰ تهران: Netlify Scheduled Function این را صدا می‌زند */
