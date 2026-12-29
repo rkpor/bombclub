@@ -171,6 +171,54 @@ const cleanText = (raw, max) => String(raw || '').replace(/[\u200b\u200e\u200f]/
 const GAMES = new Set(['hokm', 'spades', 'shelem', 'backgammon', 'football', 'paintball']);
 
 /* ═════════════════════════ health ═════════════════════════ */
+
+/* ————— تنظیم خودکار ربات تلگرام: دکمه بازی + دستورها ————— */
+const APP_URL = process.env.APP_URL || 'https://bombclub.netlify.app/';
+async function botApi(method, body) {
+  const r = await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/${method}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
+  });
+  return r.json().catch(() => ({}));
+}
+let botSetupDone = false;
+async function setupBot() {
+  if (!CONFIG.botToken || botSetupDone) return;
+  botSetupDone = true;
+  try {
+    await botApi('setChatMenuButton', { menu_button: { type: 'web_app', text: '🎮 بازی', web_app: { url: APP_URL } } });
+    await botApi('setMyCommands', { commands: [
+      { command: 'start', description: 'شروع بازی بمب کلاب' },
+      { command: 'play', description: 'ورود مستقیم به بازی' },
+    ] });
+    await botApi('setMyShortDescription', { short_description: 'بمب کلاب 🎮 حکم، شلم، نرد و بازی‌های آنلاین با رفقا' });
+    console.log('[bot] menu button + commands set');
+  } catch (e) { console.error('[bot] setup failed:', e.message); botSetupDone = false; }
+}
+setupBot();
+
+/* webhook ربات: پاسخ به /start و /play با دکمه ورود به بازی */
+app.post('/api/bot/webhook', async (req, res) => {
+  res.json({ ok: true });
+  try {
+    const msg = req.body?.message;
+    const text = String(msg?.text || '');
+    if (!msg?.chat?.id || !/^\/(start|play)/.test(text)) return;
+    await botApi('sendMessage', {
+      chat_id: msg.chat.id,
+      text: 'به بمب کلاب خوش اومدی 🎮\nحکم، شلم، نرد و کلی بازی آنلاین با رفقا اینجاست. بزن بریم بازی!',
+      reply_markup: { inline_keyboard: [[{ text: '🎮 ورود به بازی', web_app: { url: APP_URL } }]] },
+    });
+  } catch (e) { console.error('[bot] webhook failed:', e.message); }
+});
+app.get('/api/bot/status', async (_req, res) => {
+  if (!CONFIG.botToken) return res.json({ ok: false, configured: false });
+  const [me, menu, hook] = await Promise.all([
+    botApi('getMe'), botApi('getChatMenuButton'), botApi('getWebhookInfo'),
+  ]);
+  res.json({ ok: true, configured: true, username: me?.result?.username || null,
+    menuButton: menu?.result?.type || null, webhook: hook?.result?.url || '' });
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, live: true, version: CONFIG.version, time: now(), telegramAuth: Boolean(CONFIG.botToken) });
 });
