@@ -192,7 +192,7 @@ async function setupBot() {
       { command: 'menu', description: 'منوی بمب کلاب' },
     ] });
     await botApi('setWebhook', { url: APP_URL.replace(/\/$/, '') + '/api/bot/webhook', allowed_updates: ['message', 'callback_query', 'pre_checkout_query'] });
-    await botApi('setMyDescription', { description: '💣 به بمب کلاب خوش اومدی!\n\n🎮 بازی آنلاین مستقیم تو تلگرام:\n💣 بمب رویال ۱به۱، 🃏 حکم و شلم، ♠️ اسپیک، 🎲 نرد، ⚽ فوتبال انگشتی، 🔫 پینت‌بال\n\n🎁 هر روز ۰٫۱ سکه جایزه روزانه\n🏆 هر شب ساعت ۸ تورنمنت\n👥 رفقات رو دعوت کن، هر دعوت ۱۰۰۰ سکه برای هر دو نفر\n\n👇 دکمه Start رو بزن و وارد بازی شو!' });
+    await botApi('setMyDescription', { description: '💣 به بمب کلاب خوش اومدی!\n\n🎮 بازی آنلاین مستقیم تو تلگرام:\n💣 بمب رویال ۱به۱، 🃏 حکم و شلم، ♠️ اسپیک، 🎲 نرد، ⚽ فوتبال انگشتی، 🔫 پینت‌بال\n\n🎁 هر روز ۵ گلد جایزه روزانه\n🏆 هر شب ساعت ۸ تورنمنت\n👥 رفقات رو دعوت کن، هر دعوت ۱۰۰۰ سکه برای هر دو نفر\n\n👇 دکمه Start رو بزن و وارد بازی شو!' });
     await botApi('setMyShortDescription', { short_description: 'بمب کلاب 🎮 حکم، شلم، نرد و بازی‌های آنلاین با رفقا' });
     console.log('[bot] menu button + commands set');
   } catch (e) { console.error('[bot] setup failed:', e.message); botSetupDone = false; }
@@ -253,9 +253,9 @@ app.post('/api/bot/webhook', async (req, res) => {
           await botApi('sendMessage', { chat_id: chatId, text: 'جایزه امروزت رو گرفتی ✅ فردا دوباره بیا!', reply_markup: BOT_MENU });
         } else {
           user.lastDailyBonus = today;
-          user.coins = Math.round(((user.coins || 0) + 0.1) * 100) / 100;
+          user.coins = Math.round(((user.coins || 0) + 5) * 100) / 100;
           db.upsertUser(user);
-          await botApi('sendMessage', { chat_id: chatId, text: `🎁 ۰٫۱ سکه جایزه روزانه به حسابت اضافه شد! موجودی: ${user.coins} سکه`, reply_markup: BOT_MENU });
+          await botApi('sendMessage', { chat_id: chatId, text: `🎁 ۵ گلد جایزه روزانه به حسابت اضافه شد! موجودی: ${user.coins} گلد`, reply_markup: BOT_MENU });
         }
       } else if (cb.data === 'invite') {
         await botApi('sendMessage', { chat_id: chatId,
