@@ -566,10 +566,10 @@ function Footer() {
         )}
       </div>
       <div className="mt-1 flex items-center gap-2 text-white/45">
-        <span className="text-[12px]">{t('بازی مسئولانه', 'Play responsibly')}</span>
+        <span className="text-[12px]">{t('بمب کلاب؛ جایی که رفقا جمعن 💣', 'BombClub — where friends gather 💣')}</span>
       </div>
       <div className="footer-ver-chip rounded-full bg-white/[.05] px-3.5 py-1.5 text-[11px] font-bold text-white/45 ring-1 ring-white/10">
-        {t('نسخهٔ ۱۰۲ · حریف فقط با اجازهٔ شما + ۱۰۰ مورد اپدیت تازه 💣', 'v102 · opponents only with consent + 100 fresh updates 💣')}
+        {t('هر شب ساعت ۸ تورنمنت · هر روز ۵ گلد جایزه 🎁', 'Tournament nightly at 8 · 5 gold daily bonus 🎁')}
       </div>
       <div className="text-[11px] text-white/25">© 2026 BombClub</div>
     </div>

@@ -1756,7 +1756,7 @@ function SecurityTab() {
       </Section>
 
       {/* ————— دربارهٔ کلاب ————— */}
-      <Section icon={Sparkles} title={t('دربارهٔ بمب کلاب', 'About BombClub')} sub={t('نسخهٔ ۱۰۲ — حریف فقط با اجازهٔ شما، ریست نوتیف‌های مدیریت و ۱۰۰ مورد اپدیت تازه', 'v102 — consent-only opponents, admin notification reset and 100 fresh updates')}>
+      <Section icon={Sparkles} title={t('دربارهٔ بمب کلاب', 'About BombClub')} sub={t('بازی آنلاین با رفقا، مستقیم تو تلگرام', 'Online games with friends, right in Telegram')}>
         <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
           {tuneBool('proVersionChip', true) && <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-violet-200 ring-1 ring-violet-400/30" data-testid="profile-version-chip">{t('نسخهٔ ۱۰۲', 'v102')}</span>}
           <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-200 ring-1 ring-amber-400/30">{t('سپر حافظهٔ مرورگر', 'Storage shield')}</span>
