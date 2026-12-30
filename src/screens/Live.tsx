@@ -36,7 +36,7 @@ import { createGroup, dmIdOf, GROUP_ICONS, GROUP_NAME_MAX, GROUPS_MAX, groupById
 import { activeTimedMuteFor, addIpBan, addTimedMute, deviceIp, pushSec, rateLimit, remainingUntil, strikesOf } from '@/game/security';
 import { PublicProfileSheet } from '@/components/PublicProfileSheet'; /* v61: پروفایل عمومی اینستاگرامی */
 import { ModMenuSheet } from '@/components/ModMenuSheet'; /* v65: منوی مدیریت چت — هشدار/میوت/بن با جزئیات */
-import { avatarOf, clubMembers, clubTopMembers, followMember, isFollowing, followersOf, unfollowMember } from '@/game/social'; /* v61: شبکهٔ اجتماعی کلاب */
+import { avatarOf, fakeAvatarOf, clubMembers, clubTopMembers, followMember, isFollowing, followersOf, unfollowMember } from '@/game/social'; /* v61: شبکهٔ اجتماعی کلاب */
 import { creditAdjust, creditMuteFor, creditMuteRemaining, creditOf, creditWarn, creditClearStaleMute, maybeAutoMute } from '@/game/credit'; /* v65: سامانهٔ اعتبار */
 import { BAN_DURATIONS, newBanId, type BanEntry } from '@/game/bans'; /* v65: بن با مدت از منوی مدیریت */
 
@@ -1436,7 +1436,7 @@ export function LiveScreen() {
               {liveRoster.slice(0, 12).map((mb) => (
                 <button key={mb.name} onClick={() => openUserSheet(mb.name)} data-testid={`member-${mb.name}`} className="member-chip flex w-[76px] shrink-0 flex-col items-center gap-1 rounded-2xl py-2.5 transition active:scale-95">
                   <span className="relative">
-                    <img src={avatarOf(mb.name)} alt="" draggable={false} className="h-11 w-11 rounded-full object-cover ring-2 ring-white/15" />
+                    <img src={avatarOf(mb.name)} onError={(e) => { e.currentTarget.src = fakeAvatarOf(mb.name); }} alt="" draggable={false} className="h-11 w-11 rounded-full object-cover ring-2 ring-white/15" />
                     <i className="member-dot" aria-hidden />
                   </span>
                   <span className="max-w-full truncate text-[10px] font-bold text-white/75">{mb.name}</span>
@@ -1458,7 +1458,7 @@ export function LiveScreen() {
                 <button key={mb.name} onClick={() => openUserSheet(mb.name)} className={`podium-card pod-${idx + 1} flex flex-col items-center gap-1 rounded-2xl py-2.5 transition active:scale-95`}>
                   <b className="podium-medal">{digits(String(idx + 1))}</b>
                   {/* v62: آواتار برترین‌ها — سکو با چهرهٔ واقعی بازیکن زنده‌تر است */}
-                  <img src={avatarOf(mb.name)} alt="" draggable={false} className={cn('h-10 w-10 rounded-full object-cover ring-2', idx === 0 ? 'ring-amber-300/70' : idx === 1 ? 'ring-slate-200/50' : 'ring-orange-400/50')} />
+                  <img src={avatarOf(mb.name)} onError={(e) => { e.currentTarget.src = fakeAvatarOf(mb.name); }} alt="" draggable={false} className={cn('h-10 w-10 rounded-full object-cover ring-2', idx === 0 ? 'ring-amber-300/70' : idx === 1 ? 'ring-slate-200/50' : 'ring-orange-400/50')} />
                   <span className="max-w-full truncate text-[10.5px] font-extrabold text-white/85">{mb.name}</span>
                   <span className="text-[9px] font-bold text-amber-200/90 tabular-nums">{digits(String(mb.rp))} {t('رپ', 'RP')}</span>
                 </button>
@@ -1695,7 +1695,7 @@ export function LiveScreen() {
                   data-testid="lobby-dm-pass"
                   className="lobby-dm-entry pass-shimmer relative flex items-center gap-3 rounded-[22px] border border-amber-300/20 bg-amber-400/[0.06] p-3 text-start transition active:scale-[0.98]"
                 >
-                  <img src={avatarOf(nm)} alt="" draggable={false} className="h-[46px] w-[46px] shrink-0 rounded-2xl object-cover ring-1 ring-amber-300/30" />
+                  <img src={avatarOf(nm)} onError={(e) => { e.currentTarget.src = fakeAvatarOf(nm); }} alt="" draggable={false} className="h-[46px] w-[46px] shrink-0 rounded-2xl object-cover ring-1 ring-amber-300/30" />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate text-[14px] font-extrabold" style={nameFx(nm, app.isAdmin && sameName(nm, app.user.username))}>{nm}</span>
@@ -2590,7 +2590,7 @@ export function LiveScreen() {
                     <div key={mb.name} className="dir-row lobby-row flex items-center gap-2.5 rounded-2xl px-2.5 py-2">
                       <button onClick={() => { setDirOpen(false); openUserSheet(mb.name); }} className="flex min-w-0 flex-1 items-center gap-2.5 text-start">
                         <span className="relative shrink-0">
-                          <img src={avatarOf(mb.name)} alt="" draggable={false} className="h-10 w-10 rounded-full object-cover ring-1 ring-white/15" />
+                          <img src={avatarOf(mb.name)} onError={(e) => { e.currentTarget.src = fakeAvatarOf(mb.name); }} alt="" draggable={false} className="h-10 w-10 rounded-full object-cover ring-1 ring-white/15" />
                           <i className="member-dot" aria-hidden />
                         </span>
                         <span className="min-w-0 flex-1">

@@ -103,6 +103,8 @@ export function PublicProfileSheet({
   const self = !!m?.self;
   const h = hash(name);
   const avatar = AVATARS[Math.min(AVATARS.length - 1, h % AVATARS.length)];
+  const realPhoto = realUserOf(name)?.photo || '';
+  const avatarSrc = realPhoto || avatar.img;
   const bio = memberBio(name);
   const honors = memberHonors(name);
   const ranks = useMemo(() => memberRanks(name, selfName), [name, selfName]);
@@ -193,11 +195,11 @@ export function PublicProfileSheet({
                 تا بال‌ها و ربان قاب بریده نشوند؛ بدون قاب، همان جعبهٔ قبلی */}
             {viewedFrame ? (
               <span className="pp-avatar-frame">
-                <FramedAvatar src={avatar.img} hue={avatar.hue} size={68} frame={viewedFrame} reserve />
+                <FramedAvatar src={avatarSrc} hue={avatar.hue} size={68} frame={viewedFrame} reserve />
               </span>
             ) : (
               <span className={`pp-avatar ${aura ? 'pp-avatar-aura' : ''}`}>
-                <img src={avatar.img} alt="" draggable={false} style={avatar.img ? undefined : { filter: `hue-rotate(${avatar.hue ?? 0}deg) saturate(1.12)` }} />
+                <img src={avatarSrc} alt="" draggable={false} onError={(e) => { if (e.currentTarget.src !== avatar.img) e.currentTarget.src = avatar.img; }} />
               </span>
             )}
             <div className="min-w-0 flex-1">

@@ -129,6 +129,7 @@ export function bracketLabel(tier: BadgeTier, digits: (s: string | number) => st
 export interface RealUserEntry {
   id: string;
   name: string;
+  photo?: string;
   xp: number;
   wins: number;
   losses: number;

@@ -287,8 +287,14 @@ export function memberHonors(name: string) {
 }
 
 /** آواتار قطعی یک نام — هر عضو چهرهٔ ثابت خودش را دارد (نقشهٔ هویتی بصری، نه داده) */
-export function avatarOf(name: string | undefined | null): string {
+export function fakeAvatarOf(name: string | undefined | null): string {
   const list = AVATARS;
   const h = hash(`av::${normName(name)}`);
   return list[Math.min(list.length - 1, h % list.length)].img;
+}
+
+/** آواتار واقعی: عکس پروفایل تلگرام کاربر؛ اگر نبود، آواتار پیش‌فرض */
+export function avatarOf(name: string | undefined | null): string {
+  const photo = realUserOf(name)?.photo;
+  return photo ? photo : fakeAvatarOf(name);
 }

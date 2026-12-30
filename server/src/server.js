@@ -113,7 +113,7 @@ function publicMe(user) {
     mode: user.mode,
     name: user.name,
     username: user.username,
-    photo: user.photo,
+    photo: photoOf(user),
     role: roleFor(user),
     coins: Math.round(user.coins * 100) / 100,
     xp: user.xp,
@@ -198,6 +198,41 @@ async function setupBot() {
   } catch (e) { console.error('[bot] setup failed:', e.message); botSetupDone = false; }
 }
 setupBot();
+
+/* عکس پروفایل واقعی تلگرام: اگر photo_url نبود، از Bot API گرفته و پروکسی می‌شود (توکن لو نمی‌رود) */
+function photoOf(u) {
+  if (!u) return '';
+  if (u.photo) return u.photo;
+  return u.tgId ? `/api/photo/${u.tgId}` : '';
+}
+const photoCache = new Map();
+app.get('/api/photo/:tgId', async (req, res) => {
+  try {
+    const tgId = String(req.params.tgId || '').replace(/[^0-9]/g, '');
+    if (!tgId || !CONFIG.botToken) return res.status(404).end();
+    const hit = photoCache.get(tgId);
+    if (hit && Date.now() - hit.at < 3600_000) {
+      if (!hit.buf) return res.status(404).end();
+      res.setHeader('Content-Type', hit.type); res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.send(hit.buf);
+    }
+    const photos = await botApi('getUserProfilePhotos', { user_id: Number(tgId), limit: 1 });
+    const sizes = photos?.result?.photos?.[0];
+    if (!sizes?.length) { photoCache.set(tgId, { at: Date.now(), buf: null }); return res.status(404).end(); }
+    const fileId = sizes[sizes.length - 1].file_id;
+    const file = await botApi('getFile', { file_id: fileId });
+    const path = file?.result?.file_path;
+    if (!path) return res.status(404).end();
+    const r = await fetch(`https://api.telegram.org/file/bot${CONFIG.botToken}/${path}`, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return res.status(404).end();
+    const buf = Buffer.from(await r.arrayBuffer());
+    const type = r.headers.get('content-type') || 'image/jpeg';
+    photoCache.set(tgId, { at: Date.now(), buf, type });
+    res.setHeader('Content-Type', type); res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.send(buf);
+  } catch { return res.status(404).end(); }
+});
+
 
 /* اصلاح یک‌باره: جایزه روزانه ۵۰۰ سکه‌ای قبلی به ۵ گلد تبدیل می‌شود (۴۹۵ کم می‌شود) */
 async function fixDailyBonusOnce() {
@@ -672,7 +707,7 @@ function roomPublic(room) {
     title: room.title,
     host: room.host,
     hostId: room.hostId,
-    members: (room.members || []).map((m) => ({ id: m.id, name: m.name, photo: m.photo || '' })),
+    members: (room.members || []).map((m) => ({ id: m.id, name: m.name, photo: m.photo || (m.id?.startsWith('tg-') ? `/api/photo/${m.id.slice(3)}` : '') })),
     createdAt: room.createdAt,
     closed: Boolean(room.closed),
   };
@@ -684,7 +719,7 @@ function leaderboardFor(game, limit = 20) {
     .filter((u) => !u.banned && u.scores && u.scores[game])
     .sort((a, b) => (b.scores[game].rating || 100) - (a.scores[game].rating || 100))
     .slice(0, limit)
-    .map((u) => ({ id: u.id, name: u.name, photo: u.photo || '', rating: u.scores[game].rating || 100, wins: u.scores[game].wins || 0, losses: u.scores[game].losses || 0 }));
+    .map((u) => ({ id: u.id, name: u.name, photo: photoOf(u), rating: u.scores[game].rating || 100, wins: u.scores[game].wins || 0, losses: u.scores[game].losses || 0 }));
 }
 
 /* ————— v93: لایهٔ اجتماعی واقعی (دوستی + دنبال‌کردن) روی سرور ————— */
@@ -697,7 +732,7 @@ function liteUser(u) {
   return {
     id: u.id,
     name: u.name,
-    photo: u.photo || '',
+    photo: photoOf(u),
     xp: Math.max(0, Math.round(u.xp || 0)),
     wins: Math.max(0, Math.round(u.wins || 0)),
     losses: Math.max(0, Math.round(u.losses || 0)),
@@ -726,7 +761,7 @@ function friendsOf(userId) {
     .filter((e) => e.a === userId || e.b === userId)
     .map((e) => {
       const other = db.getUser(e.a === userId ? e.b : e.a);
-      return other ? { id: other.id, name: other.name, photo: other.photo || '', since: e.since, via: e.via || '' } : null;
+      return other ? { id: other.id, name: other.name, photo: photoOf(other), since: e.since, via: e.via || '' } : null;
     })
     .filter(Boolean);
 }
@@ -737,14 +772,14 @@ function buddyView(userId) {
     .filter((r) => r.to === userId)
     .map((r) => {
       const from = db.getUser(r.from);
-      return from ? { id: r.id, name: from.name, photo: from.photo || '', via: r.via || '', ts: r.ts } : null;
+      return from ? { id: r.id, name: from.name, photo: photoOf(from), via: r.via || '', ts: r.ts } : null;
     })
     .filter(Boolean);
   const outgoing = db.state.buddyReqs
     .filter((r) => r.from === userId)
     .map((r) => {
       const to = db.getUser(r.to);
-      return to ? { id: r.id, name: to.name, photo: to.photo || '', via: r.via || '', ts: r.ts } : null;
+      return to ? { id: r.id, name: to.name, photo: photoOf(to), via: r.via || '', ts: r.ts } : null;
     })
     .filter(Boolean);
   return { friends, incoming, outgoing };
@@ -763,7 +798,7 @@ function followView(userId) {
       .filter((e) => e[key] === userId)
       .map((e) => {
         const other = db.getUser(e[otherKey]);
-        return other ? { id: other.id, name: other.name, photo: other.photo || '' } : null;
+        return other ? { id: other.id, name: other.name, photo: photoOf(other) } : null;
       })
       .filter(Boolean);
   return { following: side('follower', 'target'), followers: side('target', 'follower') };
@@ -792,7 +827,7 @@ app.post('/api/rooms', requireAuth, (req, res) => {
     title: cleanText(req.body?.title, 40) || '',
     host: req.user.name,
     hostId: req.user.id,
-    members: [{ id: req.user.id, name: req.user.name, photo: req.user.photo || '', lastSeen: now() }],
+    members: [{ id: req.user.id, name: req.user.name, photo: photoOf(req.user), lastSeen: now() }],
     createdAt: now(),
     closed: false,
   };
@@ -807,7 +842,7 @@ app.post('/api/rooms/:id/join', requireAuth, (req, res) => {
   if (!room || room.closed) return res.status(404).json({ error: 'room-not-found' });
   if (!room.members.some((m) => m.id === req.user.id)) {
     if (room.members.length >= room.size) return res.status(409).json({ error: 'room-full' });
-    room.members.push({ id: req.user.id, name: req.user.name, photo: req.user.photo || '', lastSeen: now() });
+    room.members.push({ id: req.user.id, name: req.user.name, photo: photoOf(req.user), lastSeen: now() });
     db.save();
   }
   res.json({ ok: true, room: roomPublic(room) });
@@ -859,7 +894,7 @@ app.post('/api/chat/:room', requireAuth, (req, res) => {
     room,
     authorId: req.user.id,
     author: req.user.name,
-    photo: req.user.photo || '',
+    photo: photoOf(req.user),
     text,
     ts: now(),
   };
@@ -954,7 +989,7 @@ app.post('/api/buddies/request', requireAuth, (req, res) => {
   const rec = { id: `br-${rid()}`, from: req.user.id, to: target.id, via, ts: now() };
   db.state.buddyReqs.push(rec);
   db.save();
-  res.json({ ok: true, reqId: rec.id, target: { id: target.id, name: target.name, photo: target.photo || '' } });
+  res.json({ ok: true, reqId: rec.id, target: { id: target.id, name: target.name, photo: photoOf(target) } });
 });
 
 app.post('/api/buddies/respond', requireAuth, (req, res) => {
@@ -968,7 +1003,7 @@ app.post('/api/buddies/respond', requireAuth, (req, res) => {
     if (from) {
       db.state.buddyEdges.push({ a: rec.from, b: req.user.id, since: now(), via: rec.via || '' });
       db.save();
-      return res.json({ ok: true, accepted: true, friend: { id: from.id, name: from.name, photo: from.photo || '', since: now(), via: rec.via || '' } });
+      return res.json({ ok: true, accepted: true, friend: { id: from.id, name: from.name, photo: photoOf(from), since: now(), via: rec.via || '' } });
     }
   }
   db.save();
@@ -1097,7 +1132,7 @@ app.get('/api/admin/users', requireAdmin, (req, res) => {
       tgId: u.tgId,
       mode: u.mode,
       name: u.name,
-      photo: u.photo || '',
+      photo: photoOf(u),
       coins: u.coins,
       xp: u.xp,
       wins: u.wins,
