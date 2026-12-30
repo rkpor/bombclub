@@ -1059,7 +1059,8 @@ export default function PlayScreen() {
     return () => ro.disconnect();
   }, []);
 
-  const isBg = mode === "backgammon";
+  const effMode: GameMode = netRoomLive?.game ?? mode;
+  const isBg = effMode === "backgammon";
   const inGame = isBg ? bgsnap.phase !== "menu" : snap.phase !== "menu";
 
   /* ————— v99: دکمهٔ بک تلگرام/اندروید — پایان «یهو ادامه بازی حکم میاد» —————
@@ -2892,7 +2893,7 @@ export default function PlayScreen() {
       {leaveIntent && inGame && (
         <LeaveDialog
           kind={leaveIntent}
-          mode={mode}
+          mode={effMode}
           onStay={() => { sfx.click(); setLeaveIntent(null); }}
           onLeave={confirmLeave}
         />
@@ -2900,7 +2901,7 @@ export default function PlayScreen() {
 
       {isPaused && (
         <PausePanel
-          mode={mode}
+          mode={effMode}
           muted={muted}
           chatMuted={chatMuted}
           isOnline={!!netRoomLive}
