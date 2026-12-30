@@ -181,6 +181,15 @@ function requireAdmin(req, res, next) {
 
 /* rate limit ساده در حافظه برای ارسال پیام/چت */
 const rateMap = new Map();
+
+/* بن مستقیم متقلب: تلاش برای ساخت گلد/XP/امتیاز غیرواقعی */
+function banCheater(u, reason) {
+  if (!u || u.role === 'admin') return;
+  u.banned = { until: Date.now() + 30 * 86400000, reason };
+  db.upsertUser(u);
+  if (CONFIG.adminId) botApi('sendMessage', { chat_id: CONFIG.adminId, text: `🚫 متقلب بن شد\n👤 ${u.name} (${u.id})\nدلیل: ${reason}\nمدت: ۳۰ روز` }).catch(() => {});
+}
+
 function rateLimited(key, gapMs) {
   const t = now();
   const last = rateMap.get(key) || 0;
@@ -767,6 +776,8 @@ app.get('/api/me', requireAuth, (req, res) => {
 app.post('/api/economy', requireAuth, (req, res) => {
   if (rateLimited(`eco:${req.user.id}`, 900)) return res.status(429).json({ error: 'slow-down' });
   const clamp = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
+  if (Number(req.body?.coins) > 0) { banCheater(req.user, 'تلاش برای ساخت گلد'); return res.status(403).json({ error: 'banned' }); }
+  if (Number(req.body?.xp) > 400) { banCheater(req.user, 'تلاش برای ساخت XP'); return res.status(403).json({ error: 'banned' }); }
   const dCoins = clamp(Number(req.body?.coins), -5000, 0); /* ضد تقلب: گلد از کلاینت زیاد نمی‌شود، فقط خرید/مأموریت/جایزه سروری */
   const dXp = clamp(Number(req.body?.xp), -400, 400);
   const u = req.user;
