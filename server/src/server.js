@@ -199,6 +199,28 @@ async function setupBot() {
 }
 setupBot();
 
+/* اصلاح یک‌باره: جایزه روزانه ۵۰۰ سکه‌ای قبلی به ۵ گلد تبدیل می‌شود (۴۹۵ کم می‌شود) */
+async function fixDailyBonusOnce() {
+  try {
+    await db.ensureLoaded();
+    if (db.state.dailyBonus500Fixed) return 0;
+    let fixed = 0;
+    for (const u of db.allUsers()) {
+      if (u.lastDailyBonus && !u.dailyBonus500Fixed) {
+        u.coins = Math.round(Math.max(0, (u.coins || 0) - 495) * 100) / 100;
+        u.dailyBonus500Fixed = true;
+        fixed += 1;
+      }
+    }
+    db.state.dailyBonus500Fixed = true;
+    db.save();
+    if (db.flushRemote) await db.flushRemote();
+    console.log('[bot] daily bonus fixed for', fixed, 'users');
+    return fixed;
+  } catch (e) { console.error('[bot] daily fix failed:', e.message); return 0; }
+}
+
+
 /* پیام آپدیت خودکار: هر نسخه جدید یک بار به همه کاربرها */
 async function announceUpdateIfNew() {
   try {
@@ -445,7 +467,7 @@ app.get('/api/bot/status', async (_req, res) => {
 
 
 
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', async (_req, res) => { await fixDailyBonusOnce();
   res.json({ ok: true, live: true, version: CONFIG.version, time: now(), telegramAuth: Boolean(CONFIG.botToken) });
 });
 
