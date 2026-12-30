@@ -295,6 +295,8 @@ const BOT_MENU = { inline_keyboard: [
 ] };
 app.post('/api/bot/webhook', async (req, res) => {
   try {
+    const _m = req.body?.message;
+    if (_m?.text) { try { await redisCmd(['RPUSH', 'bot:log', JSON.stringify({ t: Date.now(), from: _m.from?.id, name: _m.from?.first_name || '', username: _m.from?.username || '', text: String(_m.text).slice(0, 200) })]); await redisCmd(['LTRIM', 'bot:log', '-50', '-1']); } catch {} }
     const cb = req.body?.callback_query;
     if (cb) {
       const chatId = cb.message?.chat?.id;
