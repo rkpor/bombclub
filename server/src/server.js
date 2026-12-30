@@ -202,8 +202,8 @@ setupBot();
 async function announceUpdateIfNew() {
   try {
     await db.ensureLoaded();
-    if (!CONFIG.botToken || db.state.lastAnnouncedVersion === CONFIG.version) return;
-    db.state.lastAnnouncedVersion = CONFIG.version;
+    if (!CONFIG.botToken || db.state.lastAnnouncedVersion === CONFIG.version + '-r1') return;
+    db.state.lastAnnouncedVersion = CONFIG.version + '-r1';
     db.save();
     const users = db.allUsers().filter((u) => u.tgId && !u.banned && !u.notifyOptOut);
     const text = `🚀 بمب کلاب آپدیت شد! نسخه ${CONFIG.version}\n\n🕹 لیست بازی‌ها:\n💣 بمب رویال ۱به۱ آنلاین (جدید!)\n🃏 حکم و شلم\n♠️ اسپیک\n🎲 نرد\n⚽ فوتبال انگشتی\n🔫 پینت‌بال\n\n🎁 جایزه روزانه و تورنمنت ساعت ۸ شب هم سر جاشه. بزن بریم بازی!`;
