@@ -465,7 +465,10 @@ app.post('/api/bot/webhook', async (req, res) => {
         }
       }
     }
-    if (!/^\/(start|play|menu)/.test(text)) { res.json({ ok: true }); return; }
+    if (!/^\/(start|play|menu)/.test(text)) {
+      await botApi('sendMessage', { chat_id: msg.chat.id, text: 'سلام! 👋 به بمب کلاب خوش اومدی 🎮\nاز منوی زیر انتخاب کن:', reply_markup: BOT_MENU });
+      res.json({ ok: true }); return;
+    }
     await botApi('sendMessage', {
       chat_id: msg.chat.id,
       text: 'به بمب کلاب خوش اومدی 🎮\nحکم، شلم، نرد و کلی بازی آنلاین با رفقا اینجاست. از منوی زیر انتخاب کن:',
