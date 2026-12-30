@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AVATARS, INITIAL_NOTIFS, type Notif, type Tx } from './data';
+import { AVATARS, INITIAL_NOTIFS, latestVersionNotif, type Notif, type Tx } from './data';
 import { api as apiClient, apiProbe, apiState, setApiToken, setSessionRenewHandler, savedLocalSessionName, type ApiBuddyView, type ApiMe, type ServerUserLite } from './api'; /* v92: اتصال به سرور واقعی · v93: دوستی واقعی · v97: بازیابی خودکار نشست */
 import { telegramInitData, injectTelegramSdk } from './telegram'; /* v92: مینی‌اپ تلگرام */
 import type { L } from './i18n';
@@ -798,12 +798,35 @@ export function AppProvider({
     [updateClub],
   );
 
-  /* ————— notifications (admin notifs) ————— */
+  /* ————— notifications (admin notifs) —————
+     v102: رفتار زنگ از استودیو — سقف نگه‌داری، پاک‌سازی روزهای قدیمی، صدا/لرزش/توست خبر تازه
+     و سکوت شبانه؛ همهٔ کلیدهای ntf* واقعاً همین‌جا مصرف می‌شوند. */
   const pushNotif = useCallback(
     (n: Omit<Notif, 'id' | 'time' | 'read'>) => {
-      setNotifs((list) => [{ ...n, id: uid(), time: Date.now(), read: false }, ...list]);
+      const now = Date.now();
+      setNotifs((list) => {
+        const maxKeep = Math.max(10, Math.round(tuneNum('ntfMaxKeep', 40)));
+        const dayLimit = Math.max(0, Math.round(tuneNum('ntfDayLimit', 7)));
+        const cutoff = dayLimit > 0 ? now - dayLimit * 86_400_000 : 0;
+        return [{ ...n, id: uid(), time: now, read: false }, ...list]
+          .filter((x) => x.time >= cutoff)
+          .slice(0, maxKeep);
+      });
       /* mirror into the admin center so the manager sees it too */
       setAdmin((prev) => ({ ...prev, notifications: notifyNewBug(prev, n.title.fa, n.body.fa).notifications }));
+      /* v102: بازخورد خبر تازه — با سکوت شبانهٔ اختیاری */
+      const quiet = tuneBool('ntfQuietNight', false) && new Date().getHours() < 7;
+      if (!quiet) {
+        if (tuneBool('ntfSound', true)) {
+          try { sfx.click(); } catch { /* صدا در دسترس نیست */ }
+        }
+        if (tuneBool('ntfVibrate', false)) {
+          try { navigator.vibrate?.(30); } catch { /* پشتیبانی نمی‌شود */ }
+        }
+        if (tuneBool('ntfToastNew', true)) {
+          try { showToastRef.current?.(n.title.fa, 'info'); } catch { /* توست اختیاری است */ }
+        }
+      }
     },
     [],
   );
@@ -998,6 +1021,26 @@ export function AppProvider({
             saveAdmin({ ...prev, settings: next });
             return { ...prev, settings: next };
           });
+          /* ————— v102: ریست اعلان‌ها از پنل مدیریت — روی همهٔ دستگاه‌ها درجا —————
+             notifResetAt → زنگ این دستگاه خالی می‌شود؛ welcomeNotifAt → اعلان نسخهٔ تازه
+             دوباره می‌نشیند. هر دو با نشانگر محلی فقط یک‌بار اجرا می‌شوند. */
+          const rst = Number(c.notifResetAt || 0);
+          if (rst > 0 && rst > Number(readLS('bombclub-notif-reset-at', '0') || '0')) {
+            writeLS('bombclub-notif-reset-at', String(rst));
+            setNotifs([]);
+          }
+          const wcn = Number(c.welcomeNotifAt || 0);
+          if (wcn > 0 && wcn > Number(readLS('bombclub-notif-welcome-at', '0') || '0')) {
+            writeLS('bombclub-notif-welcome-at', String(wcn));
+            const latest = latestVersionNotif();
+            if (latest && tuneBool('ntfWelcomeOn', true)) {
+              const maxKeep = Math.max(10, Math.round(tuneNum('ntfMaxKeep', 40)));
+              setNotifs((list) => {
+                const bare = list.filter((x) => x.id !== latest.id);
+                return [{ ...latest, id: `${latest.id}-${wcn}`, time: Date.now(), read: false }, ...bare].slice(0, maxKeep);
+              });
+            }
+          }
         }
         /* v93: دوستی و دنبال‌کردن واقعی از حقیقت سرور */
         syncBuddiesFromServer(b.buddies);
@@ -1046,6 +1089,13 @@ export function AppProvider({
     setNotifs((list) => list.map((n) => ({ ...n, read: true })));
     setAdmin((prev) => ({ ...prev, notifications: prev.notifications.map((n) => ({ ...n, read: true })) }));
   }, []);
+
+  /* v102: باز کردن زنگ = همهٔ خبرها خوانده‌شده (کلید استودیو ntfAutoRead — پیش‌فرض روشن) */
+  useEffect(() => {
+    if (overlay !== 'notifications') return;
+    if (!tuneBool('ntfAutoRead', true)) return;
+    setNotifs((list) => (list.some((x) => !x.read) ? list.map((x) => ({ ...x, read: true })) : list));
+  }, [overlay]);
 
   const clearScores = useCallback(() => setScores([]), []);
 

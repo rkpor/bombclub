@@ -39,6 +39,8 @@ import {
 import { sfx } from "@/game/sound";
 import { fmtNum } from "@/game/format";
 import { useApp } from "@/lib/store";
+import { api } from "@/lib/api"; /* v102: کنش‌های واقعی مدیر روی سرور */
+import { latestVersionNotif } from "@/lib/data"; /* v102: ارسال دوبارهٔ اعلان نسخه */
 import type { AdminState } from "@/game/admin";
 import { LEAGUE_GAMES, type LeagueGameId } from "@/components/LeagueSheet"; /* v82 */
 import { gameLeagueTable, gameRankTouch } from "@/game/gameRank"; /* v82 */
@@ -143,6 +145,17 @@ const CAT_ICONS: Partial<Record<TuneCat, typeof Rocket>> = {
   pbv: Flag,
   gates: ShieldAlert,
   misc: Boxes,
+  /* v102: دسته‌های موج سوم */
+  mm: Swords,
+  ntf: Bell,
+  shop3: BadgeCheck,
+  ui3: Palette,
+  eco3: Sparkles,
+  lb: Rocket,
+  chat3: MessageSquare,
+  acc: ShieldAlert,
+  adm3: Wrench,
+  stat: Trophy,
 };
 
 /** قالب‌بندی عدد فارسی */
@@ -187,7 +200,7 @@ export function UpdateStudio({
     });
   }, [q, cat]);
   /* ————— کنش‌های واقعی ————— */
-  const runAction = (id: string): void => {
+  const runAction = async (id: string): Promise<void> => {
     const needConfirm = tuneBool("rankConfirm", true);
     switch (id) {
       case "secPanicLock": {
@@ -384,6 +397,110 @@ export function UpdateStudio({
       case "miscQuickRankedPb": {
         say("رنگ‌جنگ رنک‌دار باز شد ✓");
         window.setTimeout(() => app.openQuick("paintball", 4), 350);
+        break;
+      }
+      /* ————— v102: کنش‌های واقعی موج سوم — ریست نوتیف‌ها و نگه‌داری ————— */
+      case "admNotifReset": {
+        /* زنگ همین دستگاه فوراً خالی می‌شود + کلید سرور با SSE به همهٔ دستگاه‌ها می‌رسد */
+        try { window.localStorage.setItem("bombclub-notif-reset-at", String(Date.now())); } catch { /* noop */ }
+        let viaServer = false;
+        try {
+          await api.adminSetConfig({ notifResetAt: Date.now() });
+          viaServer = true;
+        } catch { /* آفلاین — فقط همین دستگاه */ }
+        say(viaServer
+          ? "ریست اعلان‌ها روی سرور ثبت شد — زنگ همهٔ دستگاه‌ها تا چند ثانیه خالی می‌شود ✓"
+          : "سرور در دسترس نبود — فقط زنگ همین دستگاه پاک شد (با اتصال سرور دوباره بزنید تا به همه برسد)");
+        break;
+      }
+      case "admNotifRepush": {
+        let viaServer = false;
+        try {
+          await api.adminSetConfig({ welcomeNotifAt: Date.now() });
+          viaServer = true;
+        } catch { /* آفلاین */ }
+        try {
+          const latest = latestVersionNotif();
+          if (latest) app.pushNotif({ icon: latest.icon, title: latest.title, body: latest.body });
+        } catch { /* noop */ }
+        say(viaServer
+          ? "اعلان نسخهٔ تازه برای همهٔ بازیکنان ارسال شد ✓"
+          : "اعلان فقط روی همین دستگاه نشست — با اتصال سرور دوباره بزنید تا به همه برسد");
+        break;
+      }
+      case "admForceSync": {
+        try {
+          /* نوشتن همان مقادیر فعلی → بازنگری دیتابیس بالا می‌رود → SSE همه را بیدار می‌کند */
+          const cur = await api.adminConfig();
+          await api.adminSetConfig((cur.config ?? {}) as Parameters<typeof api.adminSetConfig>[0]);
+          say("هم‌گامی فوری انجام شد — همهٔ دستگاه‌های متصل همان لحظه دیتای تازه می‌گیرند ✓");
+        } catch {
+          say("سرور در دسترس نیست — هم‌گامی خودکار بعد از وصل شدن انجام می‌شود");
+        }
+        break;
+      }
+      case "admCachePurge": {
+        try {
+          const keys = (window.caches && (await caches.keys())) || [];
+          await Promise.all(keys.map((k) => caches.delete(k)));
+          say(`${fa(keys.length)} کش پاک شد — بارگذاری نرم برای نسخهٔ تازه…`);
+          window.setTimeout(() => window.location.reload(), 900);
+        } catch {
+          say("این مرورگر CacheStorage ندارد — کش خودکار است");
+        }
+        break;
+      }
+      case "admStoragePrune": {
+        try {
+          const stale = Object.keys(window.localStorage).filter((k) => /^hokm3d-/.test(k) || /^miraclub-/.test(k));
+          stale.forEach((k) => window.localStorage.removeItem(k));
+          say(stale.length ? `${fa(stale.length)} کلید کهنه پاک شد ✓` : "کلید کهنه‌ای نبود — حافظه تمیز است ✓");
+        } catch {
+          say("پاک‌سازی ناموفق بود");
+        }
+        break;
+      }
+      case "admCopyVersion": {
+        try {
+          const txt = [
+            "BombClub v102 — شناسنامهٔ نسخه",
+            `موارد استودیو: ${fa(TUNE_ITEMS.length)} (تغییرکرده: ${fa(tuneChangedIds().length)})`,
+            `زمان: ${new Date().toLocaleString("fa-IR-u-nu-latn")}`,
+            `UA: ${navigator.userAgent}`,
+          ].join("\n");
+          void navigator.clipboard?.writeText(txt);
+          say("شناسنامهٔ نسخه کپی شد ✓");
+        } catch {
+          say("کپی ناموفق بود");
+        }
+        break;
+      }
+      case "admSessionRefresh": {
+        try {
+          await api.adminConfig();
+          say("نشست سرور این دستگاه تازه شد ✓");
+        } catch {
+          say("سرور در دسترس نیست — بعد از وصل شدن دوباره تلاش کنید");
+        }
+        break;
+      }
+      case "admSoundTest2": {
+        sfx.handWin();
+        say("صدای نوتیف v102 پخش شد ✓");
+        break;
+      }
+      case "admVibrateTest": {
+        try {
+          navigator.vibrate?.([30, 60, 30]);
+          say("الگوی لرزش اجرا شد ✓");
+        } catch {
+          say("این دستگاه لرزش ندارد");
+        }
+        break;
+      }
+      case "admSoftReload": {
+        say("بارگذاری نرم از سرور…");
+        window.setTimeout(() => window.location.reload(), 400);
         break;
       }
       default:

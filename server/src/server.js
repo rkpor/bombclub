@@ -444,7 +444,8 @@ app.get('/api/bot/status', async (_req, res) => {
 });
 
 
-app.get('/api/health', async (_req, res) => { await announceUpdateIfNew();
+
+app.get('/api/health', (_req, res) => {
   res.json({ ok: true, live: true, version: CONFIG.version, time: now(), telegramAuth: Boolean(CONFIG.botToken) });
 });
 

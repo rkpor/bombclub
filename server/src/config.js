@@ -1,4 +1,4 @@
-/* ————————————————— BombClub server config — تنظیمات سرور (v92) —————————————————
+/* ————————————————— BombClub server config — تنظیمات سرور (v102) —————————————————
    همهٔ مقادیر حساس فقط از متغیرهای محیطی (فایل .env کنار package.json یا env هاست)
    خوانده می‌شوند. توکن ربات هرگز به فرانت‌اند نمی‌رود و در هیچ پاسخی برنمی‌گردد. */
 import fs from 'node:fs';
@@ -51,7 +51,7 @@ export const CONFIG = {
   /** عمر توکن نشست */
   tokenTtlMs: num(process.env.TOKEN_TTL_H, 12) * 3_600_000,
   distDir: path.join(WORKSPACE_ROOT, 'dist'),
-  version: 'v100',
+  version: 'v102',
 };
 
 /** کلید امضای توکن‌ها — اگر در env نبود، یک‌بار ساخته و در data/.session-secret ذخیره می‌شود */

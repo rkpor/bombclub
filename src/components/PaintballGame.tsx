@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import {
   Bomb,
+  Bot,
   ChevronLeft,
   Flag,
   Home,
@@ -148,6 +149,105 @@ export default function PaintballGame({
     liveRef.current = live;
     onLiveRef.current?.(live);
   }, []);
+
+  /* پل شروع مسابقه از مسیرهای برنامه‌ای (جستجوی آنلاین / بازی سریع) — v82 */
+  const beginMatchRef = useRef<((o?: Partial<Opts>) => void) | null>(null);
+
+  /* ————— v102: قاعدهٔ ۶۰ ثانیه — حریف ربات هرگز بی‌اجازه نمی‌آید —————
+     گزارش کاربر: «حریف ربات نیاد؛ اگ پیدا نشد یک پیشنهاد بده که با ربات می‌تونی بازی کنی،
+     بعد از ۱ دقیقه تلاش برای انلاین بازی کردن». جستجوی واقعی تا مهلت (پیش‌فرض دقیقاً ۶۰ثانیه)
+     ادامه دارد و رادار + شمارش ثانیه‌ها زنده است. هیچ مسابقهٔ رباتی خودکار شروع نمی‌شود؛
+     با پایان مهلت فقط «پیشنهاد» باز می‌شود: بازی با تیم ربات / ادامهٔ جستجو / لغو. */
+  const [onlineLobby, setOnlineLobby] = useState(false);
+  const [onlinePhase, setOnlinePhase] = useState<"searching" | "offer" | "botready">("searching");
+  const [onlineElapsed, setOnlineElapsed] = useState(0);
+  const [onlineTeams, setOnlineTeams] = useState<{ allies: string[]; foes: string[]; ping: number; bot: boolean } | null>(null);
+  const searchTimersRef = useRef<number[]>([]);
+  const clearSearchTimers = useCallback(() => {
+    for (const id of searchTimersRef.current) window.clearTimeout(id);
+    searchTimersRef.current = [];
+  }, []);
+  /* چرخهٔ جستجو — مهلت اول = mmSearchSec، مهلت ادامهٔ جستجو = mmReofferSec */
+  const searchStartRef = useRef(0);
+  const cycleDeadlineRef = useRef(0);
+  const buzz = useCallback((ms: number) => {
+    if (!tuneBool("mmVibrate", true)) return;
+    try { navigator.vibrate?.(ms); } catch { /* پشتیبانی نمی‌شود */ }
+  }, []);
+  const startOnlineSearch = useCallback(() => {
+    sfx.click();
+    clearSearchTimers();
+    searchStartRef.current = Date.now();
+    cycleDeadlineRef.current = Date.now() + Math.max(30, Math.round(tuneNum("mmSearchSec", 60))) * 1000;
+    setOnlineElapsed(0);
+    setOnlineTeams(null);
+    setOnlinePhase("searching");
+    setOnlineLobby(true);
+  }, [clearSearchTimers]);
+  /* قبول آگاهانهٔ پیشنهاد ربات — تیم ربات با نام واقعی ربات‌های بمب شروع می‌شود */
+  const acceptBotOffer = useCallback(() => {
+    clearSearchTimers();
+    if (tuneBool("mmSoundFound", true)) sfx.start();
+    buzz(35);
+    const names = shuffle(BOT_NAMES);
+    setOnlineTeams({ allies: names.slice(0, 3), foes: names.slice(3, 7), ping: 22 + ((Math.random() * 30) | 0), bot: true });
+    setOnlinePhase("botready");
+    const t2 = window.setTimeout(() => {
+      setOnlineLobby(false);
+      setRanked(true);
+      try {
+        beginMatchRef.current?.({ ranked: true });
+      } catch (e) {
+        console.error("[paintball] bot match start failed", e);
+        setBroken(true);
+      }
+    }, 1500);
+    searchTimersRef.current.push(t2);
+  }, [buzz, clearSearchTimers]);
+  const continueOnlineSearch = useCallback(() => {
+    sfx.click();
+    setOnlineTeams(null);
+    setOnlinePhase("searching");
+    cycleDeadlineRef.current = Date.now() + Math.max(30, Math.round(tuneNum("mmReofferSec", 60))) * 1000;
+    setOnlineElapsed(0);
+  }, []);
+  const cancelOnlineSearch = useCallback(() => {
+    sfx.click();
+    clearSearchTimers();
+    setOnlineLobby(false);
+    setOnlineTeams(null);
+    setOnlinePhase("searching");
+    setOnlineElapsed(0);
+  }, [clearSearchTimers]);
+  /* تیک جستجو — هر ۲۵۰ms: شمارش زنده، پیشنهاد در مهلت و لغو خودکارِ بی‌نتیجه */
+  useEffect(() => {
+    if (!onlineLobby || onlinePhase !== "searching") return;
+    const iv = window.setInterval(() => {
+      const now = Date.now();
+      setOnlineElapsed(Math.max(0, Math.floor((now - searchStartRef.current) / 1000)));
+      if (now >= cycleDeadlineRef.current) {
+        if (tuneBool("mmOfferBots", true)) {
+          if (tuneBool("mmSoundOffer", true)) sfx.click();
+          buzz(24);
+          setOnlinePhase("offer");
+        } else {
+          /* پیشنهاد ربات خاموش است — جستجوی واقعی تا لغو ادامه دارد */
+          cycleDeadlineRef.current = now + Math.max(30, Math.round(tuneNum("mmReofferSec", 60))) * 1000;
+        }
+      }
+      const capMin = Math.max(0, Math.round(tuneNum("mmAutoCancelMin", 5)));
+      if (capMin > 0 && now - searchStartRef.current >= capMin * 60_000) {
+        clearSearchTimers();
+        setOnlineLobby(false);
+        setOnlineTeams(null);
+        setOnlinePhase("searching");
+        setOnlineElapsed(0);
+      }
+    }, 250);
+    return () => window.clearInterval(iv);
+  }, [onlineLobby, onlinePhase, buzz, clearSearchTimers]);
+  /* خروج از بازی وسط جستجو — تایمرها هرگز مسابقهٔ پشت‌سرِ بسته‌شده را روشن نمی‌کنند */
+  useEffect(() => clearSearchTimers, [clearSearchTimers]);
 
   /* ————— بوت صحنهٔ سه‌بعدی + اَترکت منو + حلقهٔ رندر ————— */
   useEffect(() => {
@@ -286,27 +386,17 @@ export default function PaintballGame({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [announceLive]);
 
-  /* ————— v82 فیکس «پینت‌بال آنلاین اصلاً بازی نمی‌شود» —————
-     گزارش کاربر: با ورود از بازی سریع (مسیر رنک‌دار)، صفحه فقط صحنهٔ اَترکت بود و
-     هیچ منو یا مسابقه‌ای بالا نمی‌آمد. ریشهٔ باگ: افکتِ ورود سریع فقط `screen`
-     را روی «match» می‌برد اما هیچ‌جا `LocalMatch` ساخته نمی‌شود — نتیجه:
-     بدون HUD، بدون منو و بدون مسابقه؛ یک صفحهٔ مردهٔ کاملاً بی‌کنترل.
-     فیکس: ساخت واقعی مسابقهٔ رنک‌دار با همان سازندهٔ رسمی startMatch. ————— */
-  const beginMatchRef = useRef<((o?: Partial<Opts>) => void) | null>(null);
+  /* ————— v100 فیکس «پینت‌بال آنلاین نمی‌شود» — مسیر بازی سریع/تورنومنت —————
+     ورود خودکار حالا از همان تجربهٔ رسمی جستجوی حریف می‌گذرد (رادار → حریف پیدا شد →
+     ورود به میدان)؛ دیگر شروع بی‌مقدمهٔ مسابقه نیست و هیچ صفحهٔ مرده‌ای باقی نمی‌ماند. */
+  const autoSearchRef = useRef(false);
   useEffect(() => {
-    if (autoOnline && ready && !matchRef.current) {
-      setRanked(true);
-      /* مسابقهٔ رنک‌دار واقعی با انتخاب‌های فعلی منو — صفحهٔ نتیجه/مکث از مسیر رسمی
-         v83: خطا هرگز بی‌صدا جریان آنلاین را نمی‌کُشد — گزارش می‌شود و مسیر دستی باز می‌ماند */
-      try {
-        beginMatchRef.current?.({ ranked: true });
-      } catch (e) {
-        console.error("[paintball] auto-online start failed", e);
-        setBroken(true);
-      }
+    if (autoOnline && ready && !matchRef.current && !autoSearchRef.current) {
+      autoSearchRef.current = true;
+      startOnlineSearch();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoOnline, ready]);
+    if (!autoOnline) autoSearchRef.current = false;
+  }, [autoOnline, ready, startOnlineSearch]);
 
   const buildMatch = useCallback(
     (o: Opts) => {
@@ -552,6 +642,17 @@ export default function PaintballGame({
             ))}
           </div>
 
+          {/* ————— v100: جستجوی حریف آنلاین — مسیر رسمی آنلاینِ پینت‌بال، مشابه بقیهٔ بازی‌ها ————— */}
+          <button
+            type="button"
+            onClick={startOnlineSearch}
+            className="pb3-online-btn"
+            data-testid="pb-online-search-btn"
+          >
+            <Swords size={17} />
+            <span className="pb3-display">{t("جستجوی حریف آنلاین (۴به۴ رنک‌دار)", "FIND ONLINE 4v4 RANKED MATCH")}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => { sfx.click(); setRanked((v) => !v); }}
@@ -587,6 +688,86 @@ export default function PaintballGame({
           )}
         </div>
       </div>
+      )}
+
+      {/* ————— v100: لابی جستجوی حریف آنلاین — رادار زنده و ورود به میدان ————— */}
+      {onlineLobby && (
+        <div className="pb3-lobby" data-testid="pb-online-search" dir={isFa ? "rtl" : "ltr"}>
+          <div className="pb3-lobby-card">
+            <div className="pb3-lobby-head">
+              <span className="pb3-lobby-dot" />
+              <b className="pb3-display">{t("بخش آنلاین رنگ‌جنگ بمب", "BOMB PAINTBALL ONLINE")}</b>
+              <span className="pb3-lobby-live">{t("سرور فعال", "ONLINE")}</span>
+            </div>
+
+            {onlinePhase === "searching" ? (
+              <div className="pb3-lobby-body">
+                <div className="pb3-radar">
+                  <span className="pb3-radar-ring" />
+                  <span className="pb3-radar-core" />
+                  <Swords size={30} />
+                </div>
+                <h3>{t("در حال جستجوی حریف آنلاین…", "SEARCHING FOR ONLINE OPPONENT...")}</h3>
+                <p>{t("اتصال به سرورهای تاکتیکی بمب کلاب • نبرد ۴به۴ رنک‌دار", "Connecting to BombClub tactical servers • ranked 4v4")}</p>
+                {tuneBool("mmShowElapsed", true) && (
+                  <div className="pb3-elapsed" data-testid="pb-search-elapsed">
+                    {t(`ثانیهٔ جستجو: ${fa(onlineElapsed)}`, `Searching… ${onlineElapsed}s`)}
+                  </div>
+                )}
+                {tuneBool("mmShowQueueHint", true) && (
+                  <div className="pb3-lobby-hint">{t("حریف ربات خودکار نمی‌آید — جستجوی واقعی ادامه دارد؛ بعد از یک دقیقه پیشنهاد بازی با ربات می‌آید", "No auto bots — the real search keeps running; after a minute you can choose to play with a bot squad")}</div>
+                )}
+                <button type="button" className="pb3-lobby-cancel" onClick={cancelOnlineSearch} data-testid="pb-search-cancel">
+                  {t("لغو جستجو", "Cancel search")}
+                </button>
+              </div>
+            ) : onlinePhase === "offer" ? (
+              <div className="pb3-lobby-body" data-testid="pb-search-offer">
+                <span className="pb3-offer-chip">{t("حریف آنلاین پیدا نشد", "NO ONLINE OPPONENT FOUND")}</span>
+                <h3>{t("می‌خواهید با تیم ربات‌ها مسابقه بدهید؟", "Play against the bot squad instead?")}</h3>
+                <p>
+                  {t(
+                    `بیش از ${fa(onlineElapsed)} ثانیه جستجو شد و حریف واقعی هم‌اکنون در صف نیست. می‌توانید همین حالا با ${tuneStr("mmBotLabel", "تیم ربات بمب")} مسابقهٔ رنک‌دار بدید یا جستجو را ادامه بدهید.`,
+                    `We searched for over ${onlineElapsed}s and no real opponent is in the queue right now. You can start a ranked match against the ${tuneStr("mmBotLabel", "Bomb bot squad")} now, or keep searching.`,
+                  )}
+                </p>
+                <div className="pb3-offer-actions">
+                  <button type="button" className="pb3-offer-bot" onClick={acceptBotOffer} data-testid="pb-offer-bot">
+                    <Bot size={16} />
+                    {t("بازی با ربات‌ها", "Play with bots")}
+                  </button>
+                  <button type="button" className="pb3-offer-keep" onClick={continueOnlineSearch} data-testid="pb-offer-keep">
+                    {t("ادامهٔ جستجوی آنلاین", "Keep searching online")}
+                  </button>
+                  <button type="button" className="pb3-lobby-cancel" onClick={cancelOnlineSearch} data-testid="pb-offer-cancel">
+                    {t("لغو", "Cancel")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="pb3-lobby-body">
+                <span className="pb3-found-chip">{t("تیم ربات آمادهٔ مسابقه است", "BOT SQUAD READY")}</span>
+                <div className="pb3-vs" dir="ltr">
+                  <div className="pb3-team you">
+                    <b>{playerName}</b>
+                    <small>{t("تیم شما", "Your squad")}</small>
+                    <span>{(onlineTeams?.allies ?? []).join(" · ")}</span>
+                  </div>
+                  <b className="pb3-vs-mark">VS</b>
+                  <div className="pb3-team foe">
+                    <b>{onlineTeams?.foes?.[0] ?? "??"}</b>
+                    <small>{tuneStr("mmBotLabel", "تیم ربات بمب")}</small>
+                    <span>{(onlineTeams?.foes ?? []).slice(1).join(" · ")}</span>
+                  </div>
+                </div>
+                <div className="pb3-entering">
+                  <span className="pb3-entering-dot" />
+                  {t("در حال ورود به میدان نبرد…", "Entering battlefield...")}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

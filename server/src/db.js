@@ -19,6 +19,10 @@ const DEFAULT_CONFIG = {
   coinPerDraw: 40,
   /* v98: کلید خاموش/روشن بازی‌های آفلاین — با bootstrap/SSE به همهٔ دستگاه‌ها می‌رسد */
   offlineGamesOff: false,
+  /* v102: مدیریت نوتیف‌ها از پنل — ریست زنگ همهٔ بازیکنان و ارسال دوبارهٔ اعلان نسخه؛
+     هر تغییر با SSE به همهٔ دستگاه‌های متصل push می‌شود */
+  notifResetAt: 0,
+  welcomeNotifAt: 0,
 };
 
 function emptyState() {

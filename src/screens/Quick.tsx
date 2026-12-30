@@ -200,7 +200,7 @@ export function QuickScreen() {
           )}
         </p>
       </div>
-      <div className="pb-2 pt-1 text-center text-[11px] text-white/30">{digits('BombClub · v100')} {t('· بازی سریع آنلاین', '· Quick online play')}</div>
+      <div className="pb-2 pt-1 text-center text-[11px] text-white/30">{digits('BombClub · v102')} {t('· بازی سریع آنلاین', '· Quick online play')}</div>
 
       {/* ————— launch config sheet ————— */}
       <Sheet open={!!sel} onClose={() => setSel(null)}>

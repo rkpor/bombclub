@@ -30,7 +30,8 @@ import { sfx } from "../game/sound";
 import { I } from "./icons";
 import { Pay3DButton } from "./Pay3D";
 import { useLang } from "../lib/i18n";
-import { tuneBool, tuneStr } from "../lib/tune"; /* v81: استودیو به‌روزرسانی */
+import { tuneBool, tuneNum, tuneStr } from "../lib/tune"; /* v81: استودیو به‌روزرسانی */
+import { dailyDeals, isDailyDeal, secsToMidnight, bestSellerIds } from "../game/deals"; /* v102: پیشنهاد ویژهٔ امروز */
 
 /** v81: قلم‌های تازهٔ فروشگاه — نشان «جدید» با کلید پنل مدیریت کنترل می‌شود */
 const NEW_STORE_IDS = ["avaframe-wave", "avaframe-champion"];
@@ -486,6 +487,20 @@ export function StoreModal({
       i.id !== "vip-account" || vipShopOpen,
     ), [tab, vipShopOpen]);
 
+  /* ————— v102: پیشنهادهای ویژهٔ امروز + شمارش معکوس تا نیمه‌شب (هوک‌ها قبل از early-return) ————— */
+  const dealsOn = tuneBool("shopDealsOn", true);
+  const dealCount = dealsOn ? Math.max(0, Math.round(tuneNum("shopDealCount", 2))) : 0;
+  const dealItems = useMemo(() => dailyDeals(dealCount).filter((i) => !store.owned.includes(i.id)), [dealCount, store.owned]);
+  const [dealLeft, setDealLeft] = useState(secsToMidnight());
+  useEffect(() => {
+    if (!dealsOn || !tuneBool("shopDealTimer", true) || !open) return;
+    const iv = window.setInterval(() => setDealLeft(secsToMidnight()), 1000);
+    return () => window.clearInterval(iv);
+  }, [dealsOn, open]);
+  const dealClock = `${String(Math.floor(dealLeft / 3600)).padStart(2, "0")}:${String(Math.floor((dealLeft % 3600) / 60)).padStart(2, "0")}:${String(dealLeft % 60).padStart(2, "0")}`;
+  /* v102: پرفروش‌های امروز — با کلید استودیو shopRibbons */
+  const bestSellerIdsList = useMemo(() => (tuneBool("shopRibbons", true) ? bestSellerIds(3) : []), []);
+
   if (!open) return null;
 
   /** the price a player actually pays — admin override wins over catalog default,
@@ -493,12 +508,19 @@ export function StoreModal({
    *  discount (نشان قفل‌شکن/چرخ‌دنده) apply on top.
    *  Health packs are priced from the admin's per-unit price instead. */
   const totalDiscount = Math.min(60, Math.max(0, discountPct) + Math.max(0, badgeDiscount));
+  /* ————— v102: درصد تخفیف پیشنهاد ویژه — هم‌سان با مسیر خرید در ClubOverlays ————— */
+  const dealPct = dealsOn ? Math.max(0, Math.min(50, Math.round(tuneNum("shopDealPct", 15)))) : 0;
+  const dealPctOf = (item: StoreItem): number => (item.kind === "vip" ? 0 : isDailyDeal(item.id, dealCount) ? dealPct : 0);
   const basePriceOf = (item: StoreItem): number => {
     /* v82: قیمت اکانت ViP از پنل مدیریت */
     if (item.id === "vip-account" && typeof vipPrice === "number" && vipPrice > 0) return vipPrice;
     return item.kind === "health" ? Math.round(healthUnitsOf(item) * healthUnitPrice * 100) / 100 : storePriceOf(item, prices);
   };
-  const priceOf = (item: StoreItem): number => (godOn() ? 0 : discountedPrice(basePriceOf(item), totalDiscount)); /* v89: چشم خدا — همهٔ اقلام رایگان */
+  const priceOf = (item: StoreItem): number => {
+    if (godOn()) return 0; /* v89: چشم خدا — همهٔ اقلام رایگان */
+    const pct = Math.min(60, totalDiscount + dealPctOf(item));
+    return Math.round(discountedPrice(basePriceOf(item), pct) * 100) / 100;
+  };
 
   const equippedIdFor = (kind: StoreKind): string => {
     if (kind === "table") return `table-${tableTheme}`;
@@ -718,7 +740,7 @@ export function StoreModal({
   return (
     <div className="overlay" onPointerDown={onClose}>
       <div className="panel store-panel" onPointerDown={(e) => e.stopPropagation()}>
-        <div className="modal-head">
+        <div className="modal-head store-head-anim">
           <div className="store-head-title">
             {I.bag}
             <span className="overline-fa">{view === "hub" ? t("فروشگاه حرفه‌ای BombClub", "BombClub Pro Store") : t(`فروشگاه · ${catMeta.label}`, `Store · ${t(catMeta.label, CATS_EN[catMeta.id])}`)}</span>
@@ -779,7 +801,10 @@ export function StoreModal({
         {!storeEnabled && (
           <div className="store-closed-banner" style={{ flex: "none" }}>
             {I.lock}
-            <span>{t("فروشگاه توسط مدیر باشگاه موقتاً غیرفعال شده است — خرید امکان‌پذیر نیست.", "The store has been temporarily disabled by the club admin — purchases are unavailable.")}</span>
+            <span>{tuneBool("shopEmptyHint", true)
+              ? t("فروشگاه توسط مدیر باشگاه موقتاً غیرفعال شده است — به‌زودی دوباره باز می‌شود؛ تا آن موقع همهٔ قیمت‌ها همین‌جا قابل مشاهده است.", "The store is temporarily disabled by the club admin — it will reopen soon; meanwhile all prices stay visible here.")
+              : t("فروشگاه توسط مدیر باشگاه موقتاً غیرفعال شده است — خرید امکان‌پذیر نیست.", "The store has been temporarily disabled by the club admin — purchases are unavailable.")}
+            </span>
           </div>
         )}
 
@@ -804,6 +829,38 @@ export function StoreModal({
                     </span>
                   </span>
                 </button>
+              )}
+              {/* ————— v102: پیشنهاد ویژهٔ امروز — تخفیف واقعیِ هم‌سان با مسیر خرید + شمارش معکوس ————— */}
+              {dealsOn && dealItems.length > 0 && dealPct > 0 && (
+                <div className="store-deals" data-testid="store-deals">
+                  <div className="sd-head">
+                    <span className="sd-flame" aria-hidden>🔥</span>
+                    <b>{t("پیشنهاد ویژهٔ امروز", "Today's special deals")}</b>
+                    {tuneBool("shopDealTimer", true) && <span className="sd-clock" dir="ltr">{dealClock}</span>}
+                    <small>{t(`${dealPct}٪ تخفیف واقعی`, `${dealPct}% real off`)}</small>
+                  </div>
+                  <div className="sd-row">
+                    {dealItems.map((d) => {
+                      const p = priceOf(d);
+                      const base = basePriceOf(d);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          className="sd-card"
+                          onClick={() => { sfx.click(); openCategory(d.kind); }}
+                        >
+                          <span className="sd-pct" dir="ltr">−{dealPct}٪</span>
+                          <b>{d.name}</b>
+                          <small className="sd-price">
+                            <del dir="ltr">{fmtMG(base)}</del>
+                            <span dir="ltr">{I.coin} {fmtMG(p)}</span>
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
               <div className="hub-title">
                 <b>{t("چه چیزی می‌خواهید؟", "What are you looking for?")}</b>
@@ -928,7 +985,11 @@ export function StoreModal({
                   const locked = levelLocked(item);
                   const base = basePriceOf(item);
                   const price = priceOf(item);
-                  const hasDiscount = totalDiscount > 0 && price < base;
+                  /* v102: درصد کل واقعی این قلم = تخفیف سراسری + تخفیف پیشنهاد ویژهٔ امروز */
+                  const itemPct = Math.min(60, totalDiscount + dealPctOf(item));
+                  const hasDiscount = itemPct > 0 && price < base;
+                  const isDeal = dealsOn && dealPct > 0 && isDailyDeal(item.id, dealCount);
+                  const isBest = tuneBool("shopRibbons", true) && !isDeal && bestSellerIdsList.includes(item.id);
                   const affordable = coins >= price;
                   const isFree = price === 0;
                   return (
@@ -942,12 +1003,14 @@ export function StoreModal({
                         <span className="stc-spec" aria-hidden />
                         {item.tag && <span className="stc-tag">{item.tag}</span>}
                         {tuneBool("shopNewBadge", true) && NEW_STORE_IDS.includes(item.id) && <span className="stc-new-badge" data-testid="stc-new-badge">{t("جدید", "New")}</span>}
+                        {isDeal && <span className="stc-deal-badge" data-testid="stc-deal-badge">🔥 {t("پیشنهاد امروز", "Today's deal")}</span>}
+                        {isBest && <span className="stc-best-badge" data-testid="stc-best-badge">🔥 {t("پرفروش", "Best seller")}</span>}
                         {locked && (
                           <span className="stc-lock" data-testid="stc-lock-badge">
                             {I.lock} {t(`سطح ${digits(item.minLevel ?? 0)}`, `Level ${item.minLevel}`)}
                           </span>
                         )}
-                        {hasDiscount && <span className="stc-discount" dir="ltr">−{totalDiscount}٪</span>}
+                        {hasDiscount && <span className="stc-discount" dir="ltr">−{itemPct}٪</span>}
                         <span className={`stc-rarity r-${item.rarity}`}>{t(RARITY_FA[item.rarity], RARITY_EN[item.rarity])}</span>
                       </div>
                       <div className="stc-body">

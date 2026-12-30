@@ -626,25 +626,55 @@ export default function PlayScreen() {
     /* v82: XP اضافهٔ اعضای ViP از استودیو */
     const vipXpMul = 1 + (isVip(me) ? Math.max(0, Math.min(100, tuneNum("ecoVipXpBonus", 0))) / 100 : 0);
     const xpGain = Math.round(xpBase * (1 + Math.max(0, Math.min(60, perksOf(me).xp)) / 100) * xpMult * vipXpMul);
-    appRef.current.updateClub((c) => ({ ...c, xp: Math.max(0, Math.round((c.xp || 0) + xpGain)) }));
+    /* v102: XP اضافهٔ روزهای بازی متوالی — کلید ecoXpStreak از استودیو (سقف ۷ روز) */
+    let dayStreak = 0;
+    try {
+      const day0 = new Date().toISOString().slice(0, 10);
+      const prevRaw = localStorage.getItem("bombclub-play-day");
+      const prev = prevRaw ? (JSON.parse(prevRaw) as { d?: string; n?: number }) : {};
+      dayStreak = prev.d === day0 ? Math.max(0, Math.min(7, prev.n ?? 0)) : 0;
+      localStorage.setItem("bombclub-play-day", JSON.stringify({ d: day0, n: prev.d === day0 ? (prev.n ?? 0) + 1 : 1 }));
+    } catch { /* حافظهٔ مسدود */ }
+    const dayXpBonus = Math.max(0, Math.round(tuneNum("ecoXpStreak", 5))) * dayStreak;
+    appRef.current.updateClub((c) => ({ ...c, xp: Math.max(0, Math.round((c.xp || 0) + xpGain + dayXpBonus)) }));
     /* v82: پاداش اولین برد روز — با کلید استودیو، پیش‌فرض خاموش */
     const firstWinBonus = Math.max(0, Math.round(tuneNum("ecoFirstWin", 0)));
-    if (m.won && !m.draw && firstWinBonus > 0) {
+    /* v102: پاداش اولین برد روز (موج سوم) — ecoFirstWinDay با پیش‌فرض ۱۰۰ */
+    const firstWinBonus2 = Math.max(0, Math.round(tuneNum("ecoFirstWinDay", 100)));
+    if (m.won && !m.draw && firstWinBonus + firstWinBonus2 > 0) {
       try {
         const day = new Date().toISOString().slice(0, 10);
         const key = `bombclub-firstwin-${day}`;
         if (!localStorage.getItem(key)) {
           localStorage.setItem(key, "1");
-          appRef.current.updateClub((c) => ({ ...c, coins: Math.round((c.coins + firstWinBonus) * 100) / 100 }));
-          parts.push(tRef.current(`🎉 اولین برد روز: +${firstWinBonus} بمب گلد`, `🎉 First win today: +${firstWinBonus} BombGold`));
+          const fwTotal = firstWinBonus + firstWinBonus2;
+          appRef.current.updateClub((c) => ({ ...c, coins: Math.round((c.coins + fwTotal) * 100) / 100 }));
+          parts.push(tRef.current(`🎉 اولین برد روز: +${fwTotal} بمب گلد`, `🎉 First win today: +${fwTotal} BombGold`));
+        }
+      } catch { /* حافظهٔ مسدود */ }
+    }
+    /* v102: پاداش زنجیرهٔ برد — هر برد متوالی ecoWinStreakStep بیشتر (تا ecoStreakCap پله) */
+    if (m.won && !m.draw) {
+      try {
+        const day = new Date().toISOString().slice(0, 10);
+        const prevRaw = localStorage.getItem("bombclub-win-streak");
+        const prev = prevRaw ? (JSON.parse(prevRaw) as { d?: string; n?: number }) : {};
+        const streak = prev.d === day ? Math.max(0, (prev.n ?? 0)) + 1 : 1;
+        localStorage.setItem("bombclub-win-streak", JSON.stringify({ d: day, n: streak }));
+        const step = Math.max(0, Math.round(tuneNum("ecoWinStreakStep", 10)));
+        const cap = Math.max(1, Math.round(tuneNum("ecoStreakCap", 5)));
+        const streakBonus = step * Math.min(streak, cap);
+        if (streakBonus > 0) {
+          appRef.current.updateClub((c) => ({ ...c, coins: Math.round((c.coins + streakBonus) * 100) / 100 }));
+          parts.push(tRef.current(`🔥 زنجیرهٔ ${streak} برد: +${streakBonus} بمب گلد`, `🔥 ${streak}-win streak: +${streakBonus} BombGold`));
         }
       } catch { /* حافظهٔ مسدود */ }
     }
     if (xpMult > 1) parts.push(tRef.current("🔥 رویداد دوبرابر: XP ×۲", "🔥 Double event: XP ×2"));
     parts.push(
       tRef.current(
-        `${m.draw ? "مساوی" : m.won ? "برد" : "باخت"} · +${xpGain} XP ⚡`,
-        `${m.draw ? "Draw" : m.won ? "Win" : "Loss"} · +${xpGain} XP ⚡`,
+        `${m.draw ? "مساوی" : m.won ? "برد" : "باخت"} · +${xpGain + dayXpBonus} XP ⚡`,
+        `${m.draw ? "Draw" : m.won ? "Win" : "Loss"} · +${xpGain + dayXpBonus} XP ⚡`,
       ),
     );
     appRef.current.showToast(parts.join(tRef.current(" · ", " · ")), m.won && !m.draw ? "success" : "info");
@@ -1638,7 +1668,9 @@ export default function PlayScreen() {
   }, []);
   useEffect(() => {
     if (!bootSplash) return;
-    const id = window.setTimeout(() => setBootSplash(null), 1700);
+    /* v102: طول لوگوموشن ورود از استودیو — lbSplashSec (×۰٫۱ ثانیه، پیش‌فرض ۱۷ = ۱٫۷ ثانیه) */
+    const ms = Math.max(800, Math.min(3000, Math.round(tuneNum("lbSplashSec", 17) * 100)));
+    const id = window.setTimeout(() => setBootSplash(null), ms);
     return () => window.clearTimeout(id);
   }, [bootSplash]);
   useEffect(() => {
@@ -2987,6 +3019,16 @@ export default function PlayScreen() {
           }}
           onQuick={startQuick}
           onQuickCancel={() => { sfx.click(); queueRef.current?.leave(); queueRef.current = null; setQueue(null); }}
+          /* v102: پیشنهاد آگاهانهٔ «تمرین با ربات» بعد از ۶۰ ثانیه صف بی‌حریف — صف بسته می‌شود و میز آفلاین ربات باز می‌شود */
+          onQuickBot={(g, _sz) => {
+            sfx.click();
+            queueRef.current?.leave();
+            queueRef.current = null;
+            setQueue(null);
+            setOnlineOpen(false);
+            setDropKind(null);
+            window.setTimeout(() => startOffline(g as GameMode), 220);
+          }}
           onCancelTable={() => { sfx.click(); onlineRef.current?.cancel(); }}
           onJoin={(code) => { setAutoJoinCode(null); joinOnline(code); }}
           onConfirmJoin={() => {

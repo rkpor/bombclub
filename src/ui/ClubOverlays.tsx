@@ -12,6 +12,7 @@ import { fmtMG, fmtNum } from '@/game/format';
 import { sfx } from '@/game/sound';
 import { useApp } from '@/lib/store';
 import { tuneBool, tuneNum } from '@/lib/tune'; /* v81+82: استودیو به‌روزرسانی */
+import { isDailyDeal } from '@/game/deals'; /* v102: پیشنهاد ویژهٔ امروز */
 import { StoreModal } from '@/components/StoreModal';
 import { VipShopSheet } from '@/components/VipShopSheet'; /* v82: فروشگاه ویژهٔ ViP */
 import { TournamentModal } from '@/components/TournamentModal';
@@ -88,7 +89,21 @@ export function ClubOverlays() {
         ? 0
         : item.id === 'vip-account'
         ? Math.round(discountedPrice(Math.round((st.vipPrice ?? 250) * 100) / 100, st.storeDiscountPct) * 100) / 100
-        : Math.round(discountedPrice(storePriceOf(item, adminRef.current.storePrices), st.storeDiscountPct) * (tuneNum('shopPriceMul', 100) / 100) * 100) / 100;
+        : Math.round(
+            discountedPrice(
+              storePriceOf(item, adminRef.current.storePrices),
+              /* v102: پیشنهاد ویژهٔ امروز — درصد تخفیفِ هم‌سان با نمایش فروشگاه */
+              Math.min(
+                60,
+                st.storeDiscountPct +
+                  (tuneBool('shopDealsOn', true) && item.kind !== 'vip'
+                    ? isDailyDeal(item.id, Math.max(0, Math.round(tuneNum('shopDealCount', 2))))
+                      ? Math.max(0, Math.min(50, Math.round(tuneNum('shopDealPct', 15))))
+                      : 0
+                    : 0),
+              ),
+            ) * (tuneNum('shopPriceMul', 100) / 100) * 100,
+          ) / 100;
       /* v81: سقف خرید روزانه — صفر یعنی بی‌سقف */
       const cap = Math.max(0, Math.round(tuneNum('shopDailyCap', 0)));
       if (cap > 0) {
@@ -143,6 +158,10 @@ export function ClubOverlays() {
         /* noop */
       }
       app.updateAdmin(adminLog(adminRef.current, 'store', `خرید «${item.name}» (${fmtMG(price)} بمب گلد) از فروشگاه`));
+      /* v102: لرزش خرید موفق — کلید استودیو shopBuyHaptic */
+      if (tuneBool('shopBuyHaptic', true)) {
+        try { navigator.vibrate?.([18, 40, 18]); } catch { /* پشتیبانی نمی‌شود */ }
+      }
       /* v59 · v78: قاب اسم از فروشگاه — خرید، مالکیت را به افتخارات بازیکن می‌دهد و
          همان لحظه تجهیز می‌شود؛ بدون صندوقچهٔ هدیهٔ مدیریت (آن مخصوص اهدای ادمین است) */
       if (item.kind === 'frame') {

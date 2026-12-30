@@ -902,8 +902,11 @@ export function FingerSoccerApp({
   const handleStartOnlineAutoSearch = () => {
     sound.unlock();
     setActiveRoomCode('');
-    /* v53: مهلت انتظار حریف واقعی — بعد از آن ربات بمب صندلی را پر می‌کند */
-    onlineFillRef.current = Date.now() + Math.max(5, Math.round(botFillSec ?? 25)) * 1000;
+    /* v102 قاعدهٔ ۶۰ ثانیه: ربات هرگز بی‌اجازه وارد نمی‌شود — بعد از مهلت جستجوی واقعی فقط
+       «پیشنهاد بازی با ربات» باز می‌شود و تصمیم با بازیکن است. حداقل مهلت ۶۰ ثانیه است. */
+    onlineFillRef.current = Date.now() + Math.max(60, Math.round(botFillSec ?? tuneNum('mmSearchSec', 60))) * 1000;
+    setBotOfferOpen(false);
+    setSearchCycle((c) => c + 1);
     setFlowStage('searching_online');
     onlineManager.startSearching(buildMyOnlineProfile()).catch(() => {});
   };
@@ -934,20 +937,28 @@ export function FingerSoccerApp({
     onlineManager.startSearching(buildMyOnlineProfile(), code).catch(() => {});
   };
 
-  /* ————— v53 فیکس «مشکل در اجرای بازی»: جستجوی آنلاین فوتبال هرگز بی‌انتها نمی‌ماند —————
-     اگر حریف واقعی در بازهٔ تعیین‌شدهٔ مدیریت (quickBotFillSec) نیاید، ربات بمب
-     صندلی حریف را پر می‌کند و بازی با هوش مصنوعی شروع می‌شود — همان قولی که پنل می‌دهد. */
+  /* ————— v102 فیکس «حریف ربات نیاد»: جستجوی فوتبال هرگز ربات را بی‌اجازه نمی‌نشاند —————
+     بعد از مهلت جستجوی واقعی (حداقل ۶۰ ثانیه) فقط پنل پیشنهاد باز می‌شود:
+     بازی با ربات / ادامهٔ جستجو / لغو. اتاق دوستانه هم‌چنان بی‌نهایت انتظار دارد. */
   const [onlineFillLeft, setOnlineFillLeft] = useState<number | null>(null);
+  const [searchElapsed, setSearchElapsed] = useState(0);
+  const [botOfferOpen, setBotOfferOpen] = useState(false);
+  const [searchCycle, setSearchCycle] = useState(0);
   const onlineFillRef = useRef<number | null>(null);
   useEffect(() => {
     if (flowStage !== 'searching_online' || onlineFillRef.current == null) {
       if (flowStage !== 'searching_online') onlineFillRef.current = null;
       setOnlineFillLeft(null);
+      setSearchElapsed(0);
+      setBotOfferOpen(false);
       return;
     }
     const deadline = onlineFillRef.current;
+    const startedAt = deadline - Math.max(60, Math.round(botFillSec ?? tuneNum('mmSearchSec', 60))) * 1000;
     const step = () => {
-      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      const now = Date.now();
+      const left = Math.max(0, Math.ceil((deadline - now) / 1000));
+      setSearchElapsed(Math.max(0, Math.floor((now - startedAt) / 1000)));
       if (left <= 0) {
         onlineFillRef.current = null;
         setOnlineFillLeft(null);
@@ -956,17 +967,17 @@ export function FingerSoccerApp({
         } catch {
           /* noop */
         }
-        showBriefToast('حریف واقعی پیدا نشد — ربات بمب وارد میز شد');
-        handleStartVsAI();
+        /* v102: هیچ رباتی خودکار وارد نمی‌شود — فقط پیشنهاد آگاهانه */
+        setBotOfferOpen(true);
       } else {
         setOnlineFillLeft(left);
       }
     };
     step();
-    const timer = window.setInterval(step, 1000);
+    const timer = window.setInterval(step, 500);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flowStage]);
+  }, [flowStage, searchCycle]);
 
   const handleConfirmFormation = () => {
     sound.unlock();
@@ -1899,6 +1910,10 @@ export function FingerSoccerApp({
             onlineStatus={onlineStatus}
             activeRoomCode={activeRoomCode}
             fillCountdown={onlineFillLeft}
+            searchElapsed={searchElapsed}
+            botOffer={botOfferOpen}
+            onAcceptBot={handleStartVsAI}
+            onKeepSearching={handleStartOnlineAutoSearch}
             onSelectGoals={(g) => setSettings((s) => ({ ...s, goalsToWin: g }))}
             onStartVsAI={handleStartVsAI}
             onStartOnlineAutoSearch={handleStartOnlineAutoSearch}

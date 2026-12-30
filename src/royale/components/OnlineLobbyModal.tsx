@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -70,26 +70,37 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
   const [joinCode, setJoinCode] = useState('');
   const [copied, setCopied] = useState(false);
 
-  // Ranked Matchmaking Radar state
+  // Ranked Matchmaking Radar state — v102: قاعدهٔ ۶۰ ثانیه + پیشنهاد آگاهانهٔ ربات
   const [searching, setSearching] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [botOffer, setBotOffer] = useState(false);
   const [foundMatch, setFoundMatch] = useState<{
     opponent: OnlineOpponentInfo;
     deck: CardId[];
   } | null>(null);
+  const deadlineRef = useRef(0);
 
   const league = getLeagueForTrophies(profile.trophies);
   const leaderboard = getGlobalLeaderboard(profile);
 
+  /* v102 فیکس «حریف ربات نیاد»: جستجوی واقعی تا ۶۰ ثانیه ادامه دارد و هیچ چلنجر رباتی
+     بی‌اجازه وارد نمی‌شود. با پایان مهلت، پنل پیشنهاد باز می‌شود: بازی با ربات /
+     ادامهٔ جستجو / لغو. فقط با انتخاب خود بازیکن مسابقهٔ تمرینی شروع می‌شود. */
   useEffect(() => {
     if (!searching) return;
-    const t1 = window.setTimeout(() => {
-      const matched = matchOnlineChallenger(profile.trophies);
-      soundEngine.playMatchFound();
-      setFoundMatch(matched);
-      setSearching(false);
-    }, 2100);
-    return () => window.clearTimeout(t1);
-  }, [searching, profile.trophies]);
+    deadlineRef.current = Date.now() + 60_000;
+    setElapsed(0);
+    const iv = window.setInterval(() => {
+      const left = deadlineRef.current - Date.now();
+      setElapsed(Math.max(0, Math.floor((60_000 - Math.max(0, left)) / 1000)));
+      if (left <= 0) {
+        window.clearInterval(iv);
+        setSearching(false);
+        setBotOffer(true);
+      }
+    }, 250);
+    return () => window.clearInterval(iv);
+  }, [searching]);
 
   useEffect(() => {
     if (!foundMatch) return;
@@ -98,6 +109,26 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
     }, 1500);
     return () => window.clearTimeout(t2);
   }, [foundMatch, onStartRankedMatch]);
+
+  const startSearch = () => {
+    soundEngine.playDeploy(false);
+    setBotOffer(false);
+    setFoundMatch(null);
+    setSearching(true);
+  };
+  const cancelSearch = () => {
+    soundEngine.playClick();
+    setSearching(false);
+    setBotOffer(false);
+    setFoundMatch(null);
+  };
+  /* قبول آگاهانهٔ پیشنهاد ربات — فقط با انتخاب خود بازیکن */
+  const acceptBotMatch = () => {
+    soundEngine.playMatchFound();
+    const matched = matchOnlineChallenger(profile.trophies);
+    setBotOffer(false);
+    setFoundMatch(matched);
+  };
 
   const handleSaveName = () => {
     const trimmed = nameInput.trim();
@@ -160,6 +191,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
             onClick={() => {
               soundEngine.playClick();
               setSearching(false);
+              setBotOffer(false);
               setFoundMatch(null);
               setTab('ranked');
             }}
@@ -177,6 +209,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
             onClick={() => {
               soundEngine.playClick();
               setSearching(false);
+              setBotOffer(false);
               setFoundMatch(null);
               setTab('p2p');
             }}
@@ -194,6 +227,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
             onClick={() => {
               soundEngine.playClick();
               setSearching(false);
+              setBotOffer(false);
               setFoundMatch(null);
               setTab('leaderboard');
             }}
@@ -300,8 +334,8 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                 </div>
               </div>
 
-              {/* Live Matchmaking Radar / Found Match Screen */}
-              {searching || foundMatch ? (
+              {/* Live Matchmaking Radar / Bot Offer / Found Match Screen */}
+              {searching || botOffer || foundMatch ? (
                 <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-sky-400/50 bg-slate-950/90 p-6 text-center shadow-inner">
                   {searching && !foundMatch ? (
                     <>
@@ -313,22 +347,63 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                       <h3 className="text-lg font-black text-sky-200">
                         {isFa ? 'در حال جستجوی حریف آنلاین هم‌سطح...' : 'SEARCHING ONLINE OPPONENT...'}
                       </h3>
+                      <p className="font-tactical text-xs text-sky-300/90" data-testid="royale-search-elapsed">
+                        {isFa ? `ثانیهٔ جستجو: ${elapsed} / ۶۰` : `SEARCHING… ${elapsed}s / 60s`}
+                      </p>
                       <p className="text-xs text-slate-400">
                         {isFa
-                          ? 'اتصال به سرورهای تاکتیکی bombClub • پینگ بهینه ۲۸ms'
-                          : 'Connecting to bombClub Tactical Servers • Optimal Ping 28ms'}
+                          ? 'حریف ربات خودکار نمی‌آید — بعد از یک دقیقه جستجو، انتخاب با شماست'
+                          : 'No auto bots — after one minute of searching the choice is yours'}
                       </p>
                       <button
-                        onClick={() => setSearching(false)}
+                        onClick={cancelSearch}
                         className="mt-1 rounded-xl border border-rose-500/60 bg-rose-950/50 px-4 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-900/60 cursor-pointer"
                       >
                         {isFa ? 'لغو جستجو' : 'Cancel Search'}
                       </button>
                     </>
+                  ) : botOffer && !foundMatch ? (
+                    <div className="flex flex-col items-center gap-3" data-testid="royale-search-offer">
+                      <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-black text-amber-300">
+                        {isFa ? 'حریف آنلاین پیدا نشد' : 'NO ONLINE OPPONENT FOUND'}
+                      </span>
+                      <h3 className="text-lg font-black text-amber-200">
+                        {isFa ? 'می‌خواهید با چلنجر ربات مسابقه بدید؟' : 'Practice against a bot challenger?'}
+                      </h3>
+                      <p className="max-w-sm text-xs leading-relaxed text-slate-400">
+                        {isFa
+                          ? `بیش از ${elapsed} ثانیه جستجو شد و حریف واقعی هم‌اکنون در صف نیست. می‌توانید یک مسابقهٔ تمرینی رنک‌دار با چلنجر ربات بازی کنید یا جستجو را ادامه بدهید.`
+                          : `We searched for over ${elapsed}s and no real opponent is in the queue right now. You can play a ranked practice match against a bot challenger, or keep searching.`}
+                      </p>
+                      <div className="mt-1 flex w-full max-w-sm flex-col gap-2">
+                        <button
+                          onClick={acceptBotMatch}
+                          data-testid="royale-offer-bot"
+                          className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-red-500 py-3 text-sm font-black text-slate-950 shadow-lg transition hover:brightness-110 active:scale-[0.98] cursor-pointer"
+                        >
+                          <Swords className="h-4 w-4" />
+                          {isFa ? 'بازی تمرینی با ربات' : 'Practice with a bot'}
+                        </button>
+                        <button
+                          onClick={startSearch}
+                          data-testid="royale-offer-keep"
+                          className="rounded-2xl border border-sky-400/50 bg-sky-950/60 py-2.5 text-xs font-black text-sky-300 hover:bg-sky-900/60 cursor-pointer"
+                        >
+                          {isFa ? 'ادامهٔ جستجوی آنلاین' : 'Keep searching online'}
+                        </button>
+                        <button
+                          onClick={cancelSearch}
+                          data-testid="royale-offer-cancel"
+                          className="rounded-xl border border-rose-500/50 bg-rose-950/40 py-2 text-xs font-bold text-rose-300 hover:bg-rose-900/50 cursor-pointer"
+                        >
+                          {isFa ? 'لغو' : 'Cancel'}
+                        </button>
+                      </div>
+                    </div>
                   ) : foundMatch ? (
                     <>
                       <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-black text-emerald-300">
-                        {isFa ? 'حریف آنلاین پیدا شد!' : 'OPPONENT FOUND!'}
+                        {isFa ? 'چلنجر تمرینی آماده است' : 'PRACTICE CHALLENGER READY'}
                       </span>
                       <div dir="ltr" className="my-2 flex items-center gap-4">
                         <div className="rounded-2xl border border-sky-400/60 bg-sky-950/50 px-4 py-2.5">
@@ -365,10 +440,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
                   </div>
 
                   <button
-                    onClick={() => {
-                      soundEngine.playDeploy(false);
-                      setSearching(true);
-                    }}
+                    onClick={startSearch}
                     className="animate-pulse-glow mt-1 flex w-full max-w-sm items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-red-500 py-3.5 text-base font-black text-slate-950 shadow-xl transition hover:brightness-110 active:scale-[0.98] cursor-pointer"
                   >
                     <Swords className="h-5 w-5" />

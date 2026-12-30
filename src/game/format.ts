@@ -1,5 +1,5 @@
 /* v82: کلیدهای استودیو برای قالب‌بندی */
-import { tuneBool } from "@/lib/tune";
+import { tuneBool, tuneStr } from "@/lib/tune";
 
 /** Western digits everywhere. */
 export const fmtNum = (n: number): string => Math.round(n).toLocaleString("en-US");
@@ -14,6 +14,8 @@ export const fmtMG = (n: number): string => {
   /* v82: جداکنندهٔ هزارگان بمب گلد با کلید استودیو (پیش‌فرض روشن = رفتار فعلی) */
   let grouping = true;
   try { grouping = tuneBool("locCompactGold", true); } catch { grouping = true; }
+  /* v102: قالب قیمت‌های فروشگاه از استودیو — «کامل» جداکنندهٔ هزارگان را برمی‌دارد */
+  try { if (tuneStr("shopCoinFormat", "compact") === "full") grouping = false; } catch { /* noop */ }
   return v.toLocaleString("en-US", { maximumFractionDigits: 2, useGrouping: grouping });
 };
 

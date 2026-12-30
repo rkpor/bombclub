@@ -11,6 +11,7 @@
 /* ————— سیم‌کشی موتور پینت‌بال — همان آبجکت در pb/game/config ————— */
 import { PB_TUNE } from "@/pb/game/config";
 import { TUNE_CATS_V82, TUNE_ITEMS_V82 } from "./tune-items-v82";
+import { TUNE_CATS_V103, TUNE_ITEMS_V103 } from "./tune-items-v103";
 
 export type TuneCat =
   | "pb"
@@ -43,7 +44,18 @@ export type TuneCat =
   | "chat2"
   | "pbv"
   | "gates"
-  | "misc";
+  | "misc"
+  /* v102: ۱۰ دستهٔ تازهٔ موج سوم */
+  | "mm"
+  | "ntf"
+  | "shop3"
+  | "ui3"
+  | "eco3"
+  | "lb"
+  | "chat3"
+  | "acc"
+  | "adm3"
+  | "stat";
 
 export type TuneKind = "slider" | "toggle" | "select" | "text" | "action" | "info";
 
@@ -75,6 +87,7 @@ export const TUNE_CATS: { id: TuneCat; label: string; hint: string }[] = [
   { id: "tools", label: "ابزارهای مدیر", hint: "کنش‌های واقعی و نمایشگرهای زنده" },
   { id: "pro", label: "حرفه‌ای‌سازی برنامه", hint: "کارایی، لرزش‌ها و بهبودهای نسخهٔ ۸۱" },
   ...TUNE_CATS_V82,
+  ...TUNE_CATS_V103,
 ];
 
 const SEL = (...ids: [string, string][]) => ids.map(([id, label]) => ({ id, label }));
@@ -202,6 +215,7 @@ export const TUNE_ITEMS: TuneItem[] = [
   { id: "proMoveFix", cat: "pro", kind: "info", label: "وضعیت فیکس حرکت کاراکتر", desc: "گزارش زندهٔ وصلهٔ v81: فرمان‌های بازیکن از گارد pushCmds می‌گذرند.", def: "", live: "بررسی زندهٔ قالب فرمان" },
 
   ...TUNE_ITEMS_V82,
+  ...TUNE_ITEMS_V103,
 ];
 
 /* ————— store ————— */
@@ -405,6 +419,20 @@ export function applyTuneDom(): void {
     root.dataset.tunePfnameshadow = tuneBool("profNameShadow", true) ? "" : "off";
     root.dataset.tuneAvatarspin = tuneBool("profAvatarSpin", true) ? "" : "off";
     root.dataset.tuneBracket = tuneBool("trnBracketAnim", true) ? "" : "off";
+    /* ————— v102: تم آینده‌نگر — شفق، هالهٔ برند، موج لمس و میرایی انیمیشن ————— */
+    root.dataset.tuneAurora = tuneBool("uiAurora", true) ? "" : "off";
+    root.dataset.tuneTopglow = tuneBool("uiTopGlow", true) ? "" : "off";
+    root.dataset.tuneDocklift = tuneBool("uiDockLift", true) ? "" : "off";
+    root.dataset.tuneCardring = tuneBool("uiCardRing", true) ? "" : "off";
+    root.dataset.tuneRipple = tuneBool("uiPressRipple", true) ? "" : "off";
+    root.dataset.tuneGradtext = tuneBool("uiGradientText", true) ? "" : "off";
+    root.style.setProperty("--v2-aurora-speed", String(num("uiAuroraSpeed", 100) / 100));
+    root.style.setProperty("--v2-aurora-boost", String(num("uiAuroraIntensity", 100) / 100));
+    root.style.setProperty("--v2-motion-damp", String(num("uiMotionDamp", 100) / 100));
+    root.style.setProperty("--v2-game-dim", String(num("uiVidBgDim", 60)));
+    root.style.setProperty("--chat3-radius", `${Math.round(tuneNum("chatMsgRadius", 16))}px`);
+    root.dataset.tuneChatWall = tuneStr("chatWallpaper", "dots");
+    root.dataset.tuneChatSys = tuneStr("chatSysColor", "violet");
   } catch {
     /* هرگز راه‌اندازی را نمی‌شکند */
   }

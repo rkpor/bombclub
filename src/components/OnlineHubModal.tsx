@@ -117,6 +117,8 @@ export function OnlineHubModal(props: {
   onClose: () => void;
   onQuick: (game: GameMode, size: 2 | 4) => void;
   onQuickCancel: () => void;
+  /** v102: بعد از ۶۰ ثانیه انتظار بی‌حریف — پیشنهاد آگاهانهٔ «تمرین با ربات» (صف را می‌بندد و میز آفلاین ربات باز می‌کند) */
+  onQuickBot?: (game: GameMode, size: 2 | 4) => void;
   onCancelTable: () => void;
   onJoin: (code: string) => void;
   onConfirmJoin: () => void;
@@ -128,7 +130,7 @@ export function OnlineHubModal(props: {
 }) {
   const {
     tab, setTab, state, queue, chatMessages, onHubChat, name, uid, friends, presenceOn, dropKind, autoJoinCode, pendingAddId,
-    friendStatus, inviteStatus, onClose, onQuick, onQuickCancel, onCancelTable, onJoin, onConfirmJoin,
+    friendStatus, inviteStatus, onClose, onQuick, onQuickCancel, onQuickBot, onCancelTable, onJoin, onConfirmJoin,
     onDeclineJoin, onBackToHub, onAddFriend, onRemoveFriend, onInviteFriend,
   } = props;
 
@@ -223,6 +225,15 @@ export function OnlineHubModal(props: {
   const expectedGuests = room ? room.humans - 1 : 0;
   const guests = state.players.filter((p) => p.seat !== 0);
   const waitingSecs = queue && queue.since ? Math.max(0, Math.round((Date.now() - queue.since) / 1000)) : 0;
+  /* v102: پیشنهاد آگاهانهٔ «تمرین با ربات» بعد از ۶۰ ثانیه انتظار بی‌حریف — صف هرگز ربات را بی‌اجازه نمی‌آورد */
+  const [queueOfferDismissed, setQueueOfferDismissed] = useState(0);
+  const queueBotOffer = !!(
+    queue &&
+    queue.state === "waiting" &&
+    waitingSecs >= 60 &&
+    queue.since !== queueOfferDismissed &&
+    onQuickBot
+  );
   /* v53 فیکس تایمر گیرکردهٔ ۰s — در نمای میز از زمان ساخت میز شمرده می‌شود */
   const roomSecs = room?.openedAt ? Math.max(0, Math.round((Date.now() - room.openedAt) / 1000)) : 0;
   const elapsedSecs = queue && queue.since ? waitingSecs : roomSecs;
@@ -341,6 +352,30 @@ export function OnlineHubModal(props: {
               {queue.state === "waiting" && <small dir="ltr">{waitingSecs}s</small>}
             </div>
             {queue.state === "waiting" && <div className="admin-hint" style={{ textAlign: "center" }}>{t("جستجو تا پیدا شدن بازیکن واقعی ادامه دارد — اگر ارتباط قطع شود خودکار دوباره تلاش می‌شود.", "The search keeps going until a real player joins — if the link drops it retries automatically.")}</div>}
+            {queueBotOffer && (
+              <div className="queue-bot-offer" data-testid="hub-queue-bot-offer" style={{ marginTop: 10 }}>
+                <b>{t("هنوز حریف واقعی پیدا نشده", "No real opponent yet")}</b>
+                <p>{t(`بیش از ${waitingSecs} ثانیه در صف هستید. می‌توانید صبر کنید تا بازیکن واقعی برسد، یا همین حالا یک میز تمرینی با ربات‌های بمب باز کنید.`, `You have been in the queue for over ${waitingSecs}s. You can keep waiting for a real player, or start a practice table against the Bomb bots right now.`)}</p>
+                <div className="btn-row" style={{ justifyContent: "center" }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    data-testid="hub-queue-bot-yes"
+                    onClick={() => queue && onQuickBot?.(queue.game, (queue.size === 4 ? 4 : 2) as 2 | 4)}
+                  >
+                    {t("تمرین با ربات‌ها", "Practice with bots")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    data-testid="hub-queue-bot-keep"
+                    onClick={() => queue && setQueueOfferDismissed(queue.since)}
+                  >
+                    {t("ادامهٔ انتظار", "Keep waiting")}
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="btn-row" style={{ marginTop: 12 }}>
               <button type="button" className="btn ghost" onClick={onQuickCancel}>{queue.state === "failed" ? t("بستن", "Close") : t("لغو جستجو", "Cancel search")}</button>
               {queue.state === "failed" && <button type="button" className="btn" onClick={() => onQuick(queue.game, queue.size as 2 | 4)}>{t("تلاش دوباره", "Try again")}</button>}

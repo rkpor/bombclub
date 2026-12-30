@@ -196,6 +196,12 @@ export function RoyaleGame({
   const profileRef = useRef<PlayerProfile>(profile);
   const adminRef = useRef<AdminSettings>(adminSettings);
   const adminBcRef = useRef<BroadcastChannel | null>(null);
+  /* v100: پل پایدار onMatchEnd — پراپ از Play.tsx با هر رندر جدید می‌شود (تابع inline)،
+     اگر مستقیم در زنجیرهٔ useCallback/دپ‌ها بیاید، افکتِ بوت موتور سه‌بعدی هم با هر
+     رندرِ تازه از هم می‌پاشد: موتور dispose و از نو ساخته می‌شود، مسابقهٔ رنک‌دار
+     لحظهٔ شروع کشته می‌شود و بازی به منو برمی‌گردد (باگ «یهو بک می‌خوره صفحه اصلی»). */
+  const onMatchEndRef = useRef(onMatchEnd);
+  onMatchEndRef.current = onMatchEnd;
 
   const effectiveMapId: MapId = adminSettings.lockPlayerMapSelection
     ? adminSettings.activeMap
@@ -279,7 +285,7 @@ export function RoyaleGame({
       });
 
       // ————— گزارش رسمی به بمب کلاب: رنک بمب رویال + بمب گلد + XP —————
-      onMatchEnd({
+      onMatchEndRef.current({
         won: outcome === 'victory',
         draw: outcome === 'draw',
         online: mode !== 'skirmish',
@@ -290,7 +296,9 @@ export function RoyaleGame({
         towers: stats.towersDestroyed,
       });
     },
-    [onMatchEnd],
+    /* v100: دپ ثابت — گزارش پایان مسابقه از رف پایدار خوانده می‌شود تا زنجیرهٔ
+       buildP2pMatchOptions → افکت بوت موتور هرگز با رندرهای Play نمی‌لرزد */
+    [],
   );
 
   const buildP2pMatchOptions = useCallback(
@@ -311,7 +319,8 @@ export function RoyaleGame({
         onMatchEnd: handleMatchEnd,
       };
     },
-    [handleMatchEnd],
+    /* v100: با handleMatchEnd ثابت، این سازنده هم ثابت است */
+    [],
   );
 
   // Boot 3D Engine + Render Studio 3D Card Portraits + Online Session Manager
@@ -385,20 +394,30 @@ export function RoyaleGame({
     });
     netRef.current = net;
 
-    // بازی سریع: مستقیم لابی ۱به۱ آنلاین باز شود
-    if (autoOnline) {
-      setOnlineLobbyTab('p2p');
-      setShowOnlineLobby(true);
-    }
-
     return () => {
       net.disconnect();
       netRef.current = null;
       engine.dispose();
       engineRef.current = null;
     };
+    /* v100 فیکس «یهو بک می‌خوره صفحه اصلی»: دپ‌های این افکت باید فقط یک‌بار در عمر
+       کامپوننت اجرا شوند. قبلاً [autoOnline, buildP2pMatchOptions] بود و چون
+       buildP2pMatchOptions از زنجیرهٔ onMatchEnd (تابع inline در Play.tsx) می‌آمد،
+       هر رندر تازهٔ Play (سینک سرور، تیک‌ها، حضور آنلاین…) موتور سه‌بعدی را dispose
+       و از نو می‌ساخت؛ نتیجه: جستجوی حریف آنلاین لنگ می‌شد و مسابقهٔ رنک‌دار در لحظهٔ
+       شروع کشته می‌شد و بازی به منو برمی‌گشت. الان موتور فقط یک‌بار ساخته می‌شود و
+       باز شدن لابی برای «بازی سریع» در افکت مجزا زیر مدیریت می‌شود. */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoOnline, buildP2pMatchOptions]);
+  }, []);
+
+  /* v100: لابی آنلاین برای بازی سریع — مستقل از چرخهٔ حیات موتور؛ تغییر autoOnline
+     هرگز دیگر موتور را از نو نمی‌سازد */
+  useEffect(() => {
+    if (autoOnline) {
+      setOnlineLobbyTab('p2p');
+      setShowOnlineLobby(true);
+    }
+  }, [autoOnline]);
 
   // دکمهٔ بک تلگرام/اندروید روی خودِ پل بازی: مودال باز = مودال بسته می‌شود؛
   // وسط مسابقه = پرسش خروج؛ در منو = بازگشت به کلاب.
@@ -682,7 +701,7 @@ export function RoyaleGame({
     }
 
     handleStartSkirmishBattle();
-  }, [handleMatchEnd, handleStartSkirmishBattle, handleStartRankedMatch, buildP2pMatchOptions]);
+  }, [handleStartSkirmishBattle, handleStartRankedMatch, buildP2pMatchOptions]);
 
   const handleReturnToTitle = useCallback(() => {
     soundEngine.playClick();

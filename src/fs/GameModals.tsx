@@ -52,8 +52,16 @@ interface EntryPromptModalProps {
   goalsToWin: 2 | 3 | 5;
   onlineStatus: OnlineStatusSnapshot;
   activeRoomCode: string;
-  /** v53: ثانیهٔ باقی‌مانده تا نشستن ربات بمب در جستجوی خودکار (null = بدون مهلت) */
+  /** v53: ثانیهٔ باقی‌مانده تا پایان جستجوی واقعی (null = بدون مهلت — اتاق دوستانه) */
   fillCountdown?: number | null;
+  /** v102: ثانیهٔ گذشته از شروع جستجوی واقعی */
+  searchElapsed?: number;
+  /** v102: پایان مهلت جستجو — پنل پیشنهاد آگاهانهٔ ربات */
+  botOffer?: boolean;
+  /** v102: قبول آگاهانهٔ بازی با ربات */
+  onAcceptBot?: () => void;
+  /** v102: ادامهٔ جستجوی آنلاین (چرخهٔ بعدی ۶۰ ثانیه) */
+  onKeepSearching?: () => void;
   onSelectGoals: (g: 2 | 3 | 5) => void;
   onStartVsAI: () => void;
   onStartOnlineAutoSearch: () => void;
@@ -67,6 +75,10 @@ export const EntryPromptModal: React.FC<EntryPromptModalProps> = ({
   onlineStatus,
   activeRoomCode,
   fillCountdown = null,
+  searchElapsed = 0,
+  botOffer = false,
+  onAcceptBot,
+  onKeepSearching,
   onSelectGoals,
   onStartVsAI,
   onStartOnlineAutoSearch,
@@ -196,11 +208,36 @@ export const EntryPromptModal: React.FC<EntryPromptModalProps> = ({
             </div>
 
             <div className="rounded-xl bg-[#14171c] border border-white/10 p-2.5 space-y-2">
-              {!activeRoomCode && fillCountdown !== null && (
+              {!activeRoomCode && !botOffer && fillCountdown !== null && (
                 <div className="rounded-lg bg-emerald-500/10 border border-emerald-400/25 px-2.5 py-1.5 text-[11px] text-emerald-200 font-bold">
                   {fillCountdown > 0
-                    ? `اگر تا ${fillCountdown} ثانیه حریف واقعی نیاید، ربات بمب وارد میز می‌شود`
-                    : 'ربات بمب در حال نشستن پای میز است…'}
+                    ? `جستجوی واقعی در جریان است (${searchElapsed} ثانیه) — ربات خودکار وارد نمی‌شود`
+                    : 'پایان مهلت جستجو — پیشنهاد ربات باز شد'}
+                </div>
+              )}
+              {!activeRoomCode && botOffer && (
+                <div className="space-y-2 rounded-lg bg-amber-500/10 border border-amber-400/35 px-2.5 py-2" data-testid="fs-search-offer">
+                  <b className="block text-[12px] font-black text-amber-200">حریف آنلاین پیدا نشد</b>
+                  <p className="text-[10.5px] leading-relaxed text-amber-100/80">
+                    بیش از {searchElapsed} ثانیه جستجو شد و حریف واقعی در صف نیست. می‌توانید با ربات بمب بازی کنید یا جستجو را ادامه بدهید.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onAcceptBot?.()}
+                    data-testid="fs-offer-bot"
+                    className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-gradient-to-l from-[#7c3aed] to-[#6366f1] hover:brightness-110 text-white text-[11.5px] font-extrabold transition cursor-pointer"
+                  >
+                    <Bot className="w-3.5 h-3.5" />
+                    <span>بازی با ربات بمب</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onKeepSearching?.()}
+                    data-testid="fs-offer-keep"
+                    className="w-full py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-[11px] font-bold transition cursor-pointer"
+                  >
+                    ادامهٔ جستجوی آنلاین (۶۰ ثانیهٔ دیگر)
+                  </button>
                 </div>
               )}
               {activeRoomCode ? (

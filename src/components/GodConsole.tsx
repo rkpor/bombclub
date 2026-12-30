@@ -282,7 +282,7 @@ export function GodConsole() {
               <div className="god-card">
                 <div className="god-card-title"><Battery size={13} /> {t('قواعد بازی سریع', 'Quick-play rules')}</div>
                 <div className="mt-1.5 space-y-1 text-[11px] text-white/70">
-                  <div className="flex justify-between"><span>{t('پر شدن صف با ربات پس از', 'Bot fills queue after')}</span><b className="text-white/90">{digits(st.quickBotFillSec)} {t('ثانیه', 'sec')}</b></div>
+                  <div className="flex justify-between"><span>{t('مهلت جستجو تا پیشنهاد ربات', 'Search deadline before bot offer')}</span><b className="text-white/90">{digits(Math.max(60, st.quickBotFillSec))} {t('ثانیه', 'sec')}</b></div>
                   <div className="flex justify-between"><span>{t('تعداد دست مسابقه', 'Hands per match')}</span><b className="text-white/90">{st.quickHands === 0 ? t('مسابقهٔ کامل', 'Full match') : digits(st.quickHands)}</b></div>
                   <div className="flex justify-between"><span>{t('رپ برد آنلاین/آفلاین', 'Rap win online/offline')}</span><b className="text-white/90">{digits(st.rapPerWinOnline)}/{digits(st.rapPerWinOffline)}</b></div>
                 </div>

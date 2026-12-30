@@ -14,6 +14,7 @@ import {
   CreditCard,
   Crown,
   Dices,
+  Eraser,
   Eye,
   EyeOff,
   Fingerprint,
@@ -559,6 +560,9 @@ export function AdminPanel({
   const [logFilter, setLogFilter] = useState<string>("all");
   const [notifKind, setNotifKind] = useState<"system" | "store">("system");
   const [notifTitle, setNotifTitle] = useState("");
+  /* v102: ابزارهای ریست اعلان‌ها — نتیجهٔ کنش روی سرور */
+  const [notifResetMsg, setNotifResetMsg] = useState("");
+  const [notifResetBusy, setNotifResetBusy] = useState<"reset" | "repush" | null>(null);
   const [notifBody, setNotifBody] = useState("");
   const [notifMsg, setNotifMsg] = useState("");
   const [playerSearch, setPlayerSearch] = useState("");
@@ -4046,6 +4050,54 @@ export function AdminPanel({
         {/* ————— نوتیفیکیشن ————— */}
         {tab === "notifs" && (
           <>
+            {/* ————— v102: ابزارهای ریست اعلان‌ها — روی سرور ثبت و با SSE به همهٔ دستگاه‌ها می‌رسد ————— */}
+            <ACard icon={Bell} title="ریست اعلان‌های بازیکنان (همهٔ دستگاه‌ها)" tone="gold">
+              <div className="text-[12px] leading-relaxed text-white/60">
+                دو ابزار رسمی مدیریت نوتیف‌ها: ریست، زنگ همهٔ بازیکنان را خالی و نشان‌های ناخوانده را صفر می‌کند؛
+                ارسال دوباره، اعلان کامل تغییرات نسخهٔ جاری را برای همه می‌فرستد. هر کنش روی سرور ثبت می‌شود و
+                با هم‌گامی زندهٔ SSE چند ثانیه‌ای روی دستگاه همهٔ بازیکنان اعمال می‌شود.
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <ABtn
+                  kind="danger"
+                  disabled={notifResetBusy !== null || !liveMode}
+                  onClick={async () => {
+                    setNotifResetBusy("reset");
+                    try {
+                      await api.adminSetConfig({ notifResetAt: Date.now() });
+                      setNotifResetMsg("ریست اعلان‌ها روی سرور ثبت شد — زنگ همهٔ دستگاه‌ها تا چند ثانیه خالی می‌شود ✓");
+                      logIt({ ...admin }, "admin", "اعلان‌های همهٔ بازیکنان با کلید ریست سرور پاک شد");
+                    } catch {
+                      setNotifResetMsg("ریست ناموفق بود — اتصال سرور را بررسی کنید");
+                    } finally {
+                      setNotifResetBusy(null);
+                    }
+                  }}
+                >
+                  <Eraser size={14} /> {notifResetBusy === "reset" ? "در حال اجرا…" : "ریست اعلان‌های همهٔ بازیکنان"}
+                </ABtn>
+                <ABtn
+                  kind="primary"
+                  disabled={notifResetBusy !== null || !liveMode}
+                  onClick={async () => {
+                    setNotifResetBusy("repush");
+                    try {
+                      await api.adminSetConfig({ welcomeNotifAt: Date.now() });
+                      setNotifResetMsg("اعلان نسخهٔ تازه برای همهٔ بازیکنان ارسال شد ✓");
+                      logIt({ ...admin }, "admin", "اعلان نسخهٔ تازه برای همهٔ بازیکنان ارسال شد");
+                    } catch {
+                      setNotifResetMsg("ارسال ناموفق بود — اتصال سرور را بررسی کنید");
+                    } finally {
+                      setNotifResetBusy(null);
+                    }
+                  }}
+                >
+                  <Megaphone size={14} /> {notifResetBusy === "repush" ? "در حال ارسال…" : "ارسال دوبارهٔ اعلان نسخهٔ تازه"}
+                </ABtn>
+              </div>
+              {!liveMode && <div className="mt-2 rounded-xl bg-amber-500/12 px-3 py-2 text-[12px] text-amber-200 ring-1 ring-amber-400/40">این ابزارها با اتصال سرور کار می‌کنند — در حالت محلی فقط پس از اتصال فعال می‌شوند.</div>}
+              {notifResetMsg && <div className="mt-2 rounded-xl bg-emerald-500/12 px-3 py-2 text-[12px] text-emerald-200 ring-1 ring-emerald-400/40">{notifResetMsg}</div>}
+            </ACard>
             <ACard icon={Bell} title="ارسال نوتیفیکیشن دستی" tone="violet">
               <Pills
                 value={notifKind}
@@ -5134,13 +5186,13 @@ export function AdminPanel({
 
             <ACard icon={Zap} title="بازی سریع — قواعد صف، طول مسابقه و بازی‌های مجاز" tone="violet">
               <div className="mb-2 rounded-xl bg-emerald-500/12 px-3 py-2 text-[11.5px] leading-relaxed text-emerald-200 ring-1 ring-emerald-400/35">
-                v94 — میزهای بازی سریع کارتی (حکم، شلم، اسپیک، نرد) فقط با بازیکن واقعی شروع می‌شوند و تایمر ربات ندارند؛ اگر حریف پیدا نشود، جستجوی بازیکن خودکار تلاش مجدد می‌کند.
+                v102 — میزهای بازی سریع کارتی (حکم، شلم، اسپیک، نرد) فقط با بازیکن واقعی شروع می‌شوند و هیچ‌وقت ربات نمی‌گیرند؛ بعد از ۶۰ ثانیه انتظار، فقط کارت پیشنهاد «تمرین با ربات‌ها» به بازیکن نشان داده می‌شود و اگر ادامه بدهد، جستجوی واقعی سر جایش می‌ماند.
               </div>
-              <AForm label={`انتظار جستجوی حریف در پل فوتبال انگشتی — ${admin.settings.quickBotFillSec} ثانیه`}>
-                <AInput inputMode="numeric" dir="ltr" value={admin.settings.quickBotFillSec} onChange={(e) => updateSetting("quickBotFillSec", Math.min(120, Math.max(5, numInput(e.target.value))))} />
+              <AForm label={`مهلت جستجوی واقعی پل فوتبال انگشتی تا پیشنهاد ربات — ${Math.max(60, admin.settings.quickBotFillSec)} ثانیه`}>
+                <AInput inputMode="numeric" dir="ltr" value={admin.settings.quickBotFillSec} onChange={(e) => updateSetting("quickBotFillSec", Math.min(120, Math.max(60, numInput(e.target.value))))} />
               </AForm>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {[10, 15, 25, 40, 60].map((s) => (
+                {[60, 75, 90, 120].map((s) => (
                   <button
                     key={s}
                     type="button"
@@ -5155,7 +5207,7 @@ export function AdminPanel({
                 ))}
               </div>
               <div className="mt-2 text-[11px] leading-relaxed text-white/45">
-                فقط روی جستجوی زندهٔ پل «فوتبال انگشتی» اعمال می‌شود: بعد از این مدت اگر حریف واقعی نیاید، ربات بمب زمین را پر می‌کند تا مسابقه بماند. بازی‌های کارتی از این قاعده پیروی نمی‌کنند و هیچ‌وقت ربات نمی‌گیرند. بازهٔ مجاز ۵ تا ۱۲۰ ثانیه.
+                v102 — ربات دیگر هرگز بی‌اجازه وارد نمی‌شود: بعد از این مدت جستجوی واقعی، فقط «پیشنهاد بازی با ربات» به بازیکن نشان داده می‌شود و خودش انتخاب می‌کند. حداقل قاعده ۶۰ ثانیه است (درخواست کاربر: بعد از ۱ دقیقه تلاش برای بازی آنلاین). بازی‌های کارتی هم هیچ‌وقت ربات نمی‌گیرند و بعد از ۶۰ ثانیه فقط پیشنهاد تمرین می‌بینند. بازهٔ مجاز ۶۰ تا ۱۲۰ ثانیه.
               </div>
 
               <div className="mt-4 mb-1.5 text-[12px] font-bold text-white/70">طول مسابقهٔ سریع بازی‌های کارتی</div>

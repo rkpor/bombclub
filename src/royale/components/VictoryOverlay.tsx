@@ -188,7 +188,12 @@ export const VictoryOverlay: React.FC<VictoryOverlayProps> = ({
             className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-red-500 py-3 font-black text-slate-950 shadow-lg transition hover:brightness-110 active:scale-95 cursor-pointer"
           >
             <RotateCcw className="h-5 w-5" />
-            <span>{isFa ? 'نبرد دوباره' : 'REMATCH'}</span>
+            {/* v102: برچسب صادقانه — در رنک‌دار تمرینی، حریف بعدی چلنجر ربات است */}
+            <span>
+              {hud.matchMode === 'online_ranked'
+                ? isFa ? 'چلنجر تمرینی جدید' : 'NEW PRACTICE BOT'
+                : isFa ? 'نبرد دوباره' : 'REMATCH'}
+            </span>
           </button>
 
           <button
