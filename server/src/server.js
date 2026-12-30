@@ -439,7 +439,7 @@ app.get('/api/bot/status', async (_req, res) => {
     botApi('getMe'), botApi('getChatMenuButton'), botApi('getWebhookInfo'),
   ]);
   res.json({ ok: true, configured: true, username: me?.result?.username || null,
-    menuButton: menu?.result?.type || null, webhook: hook?.result?.url || '' });
+    menuButton: menu?.result?.type || null, webhook: hook?.result?.url || '', users: db.allUsers().length, tgUsers: db.allUsers().filter((u) => u.tgId).length, announced: db.state.lastAnnouncedVersion || null });
 });
 
 
