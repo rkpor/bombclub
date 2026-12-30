@@ -586,7 +586,7 @@ export class OnlineSessionManager {
     try {
       const r = await fetch('/api/royale/queue', { method: 'POST', headers: this.apiHeaders(), body: JSON.stringify({ clientId: this.clientId, name: playerName, trophies, mapId }) });
       const j = await r.json();
-      if (j?.error === 'restricted') { alert(j.message || 'بن شدی؛ ۵ دقیقه از این بازی محرومی'); return; }
+      if (j?.error === 'restricted') { const m = j.message || 'بن شدی؛ ۵ دقیقه از این بازی محرومی'; try { (window as any).Telegram?.WebApp?.showAlert?.(m); } catch {} alert(m); return; }
       if (j?.matched?.code) {
         if (j.matched.isHost) this.createRoom(playerName, trophies, mapId, j.matched.code);
         else this.joinRoom(j.matched.code, playerName, trophies);
