@@ -246,6 +246,39 @@ export default function PaintballGame({
     }, 250);
     return () => window.clearInterval(iv);
   }, [onlineLobby, onlinePhase, buzz, clearSearchTimers]);
+  /* صف واقعی سرور — مثل بمب رویال */
+  useEffect(() => {
+    if (!onlineLobby || onlinePhase !== "searching") return;
+    const clientId = 'pb_' + Math.random().toString(36).slice(2, 10);
+    let stop = false;
+    const headers = () => { let tok=''; try { tok = localStorage.getItem('bombclub-api-token-v1') || ''; } catch {} return { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }; };
+    const matched = (oppName: string) => {
+      if (stop) return; stop = true;
+      const names = shuffle(BOT_NAMES);
+      setOnlineTeams({ allies: names.slice(0, 3), foes: [oppName, ...names.slice(3, 6)], ping: 30, bot: false });
+      setOnlinePhase("botready");
+      buzz(35);
+      const t2 = window.setTimeout(() => { setOnlineLobby(false); setRanked(true); try { beginMatchRef.current?.({ ranked: true }); } catch { setBroken(true); } }, 1500);
+      searchTimersRef.current.push(t2);
+    };
+    (async () => {
+      try {
+        const r = await fetch('/api/royale/queue', { method: 'POST', headers: headers(), body: JSON.stringify({ clientId, game: 'paintball', name: playerName || 'بازیکن' }) });
+        const j = await r.json();
+        if (j?.matched?.opponent?.name) { matched(j.matched.opponent.name); return; }
+      } catch {}
+      while (!stop) {
+        await new Promise((res) => setTimeout(res, 2500));
+        if (stop) break;
+        try {
+          const r = await fetch('/api/royale/queue/' + clientId, { headers: headers() });
+          const j = await r.json();
+          if (j?.matched?.opponent?.name) { matched(j.matched.opponent.name); break; }
+        } catch {}
+      }
+    })();
+    return () => { stop = true; fetch('/api/royale/queue/cancel', { method: 'POST', headers: headers(), body: JSON.stringify({ clientId }) }).catch(() => {}); };
+  }, [onlineLobby, onlinePhase, buzz]);
   /* خروج از بازی وسط جستجو — تایمرها هرگز مسابقهٔ پشت‌سرِ بسته‌شده را روشن نمی‌کنند */
   useEffect(() => clearSearchTimers, [clearSearchTimers]);
 
