@@ -57,9 +57,11 @@ export const OpponentBoyAvatar: React.FC<{
   );
 };
 
-export const PlayerCatAvatar: React.FC<{ active?: boolean; size?: number }> = ({
+/* v99: اگر بازیکن عکس پروفایل داشته باشد، به‌جای گربهٔ ثابت همان عکس نشان داده می‌شود */
+export const PlayerCatAvatar: React.FC<{ active?: boolean; size?: number; img?: string }> = ({
   active = false,
   size = 40,
+  img,
 }) => {
   return (
     <div
@@ -70,6 +72,14 @@ export const PlayerCatAvatar: React.FC<{ active?: boolean; size?: number }> = ({
           : 'bg-gradient-to-tr from-[#dc2626] via-[#facc15] to-[#f8fafc] shadow-md'
       }`}
     >
+      {img ? (
+        <img
+          src={img}
+          alt=""
+          draggable={false}
+          className="h-full w-full rounded-[9px] bg-[#66b3f3] object-cover"
+        />
+      ) : (
       <svg viewBox="0 0 64 64" className="w-full h-full rounded-[9px] overflow-hidden bg-[#66b3f3]">
         <rect width="64" height="64" fill="#66b3f3" />
         <path d="M11 64 C13 47, 51 47, 53 64 Z" fill="#dc2626" />
@@ -101,6 +111,7 @@ export const PlayerCatAvatar: React.FC<{ active?: boolean; size?: number }> = ({
           fill="none"
         />
       </svg>
+      )}
     </div>
   );
 };

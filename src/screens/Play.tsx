@@ -52,6 +52,7 @@ import { CardTable3D } from "@/components/CardTable3D";
 import { OnlineHubModal, HostConfig, HubTab } from "@/components/OnlineHubModal";
 import { FingerFootballGame } from "@/components/FingerFootballGame";
 import PaintballGame, { type PbMatchResult } from "@/components/PaintballGame"; /* v79: پینت‌بال بمب کلاب */
+import RoyaleGame, { type RoyaleMatchResult } from "@/royale/RoyaleGame"; /* v99: بمب رویال — نبرد ۱به۱ آنلاین */
 import {
   OnlineController, OnlineDeps, NetState, NetRoom, NetPlayer, humansInView,
   MatchQueue, Presence, QueueView, QueueMatch, Friend,
@@ -304,14 +305,23 @@ export default function PlayScreen() {
      مسابقهٔ زنده = خروج با تأیید + ثبت باخت + قوانین اعتبار؛ بدون مسابقهٔ زنده = خروج آزاد */
   const [pbLive, setPbLive] = useState(false);
   const [fsLive, setFsLive] = useState(false);
-  const [bridgeLeave, setBridgeLeave] = useState<"paintball" | "football" | null>(null);
+  /* ————— v99: بمب رویال — پل تمام‌صفحهٔ نبرد ۱به۱ آنلاین ————— */
+  const [royaleOpen, setRoyaleOpen] = useState(false);
+  const [royaleAutoOnline, setRoyaleAutoOnline] = useState(false);
+  const [royaleLive, setRoyaleLive] = useState(false);
+  const royaleLiveRef = useRef(false);
+  royaleLiveRef.current = royaleLive;
+  const royaleAutoOnlineRef = useRef(false);
+  royaleAutoOnlineRef.current = royaleAutoOnline;
+  const [bridgeLeave, setBridgeLeave] = useState<"paintball" | "football" | "royale" | null>(null);
   const pbLiveRef = useRef(false);
   pbLiveRef.current = pbLive;
   const fsLiveRef = useRef(false);
   fsLiveRef.current = fsLive;
   /** بستن پل — فقط بستن، بدون قواعد (برای مسیر آزاد و بعد از تأیید) */
-  const closeBridge = useCallback((game: "paintball" | "football") => {
+  const closeBridge = useCallback((game: "paintball" | "football" | "royale") => {
     if (game === "paintball") { setPbOpen(false); setPbAutoOnline(false); }
+    else if (game === "royale") { setRoyaleOpen(false); setRoyaleAutoOnline(false); }
     else { setFsOpen(false); setFsAutoOnline(false); }
     app.navigate("games");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -319,8 +329,8 @@ export default function PlayScreen() {
   /** خروج حرفه‌ای از پل: اگر مسابقهٔ زنده است → تأیید؛ وگرنه بستن آزاد (دور تورنومنت حل می‌شود)
    *  v82: کلیدهای استودیو — «تأیید همیشه» (secWarnExit) و «خروج دولمسی» (secDoubleTapExit) */
   const bridgeLastTapRef = useRef(0);
-  const exitBridge = useCallback((game: "paintball" | "football") => {
-    const live = game === "paintball" ? pbLiveRef.current : fsLiveRef.current;
+  const exitBridge = useCallback((game: "paintball" | "football" | "royale") => {
+    const live = game === "paintball" ? pbLiveRef.current : game === "royale" ? royaleLiveRef.current : fsLiveRef.current;
     const warnAlways = tuneBool("secWarnExit", false);
     const doubleTap = tuneBool("secDoubleTapExit", false);
     if (doubleTap && (live || warnAlways)) {
@@ -333,17 +343,17 @@ export default function PlayScreen() {
       }
       bridgeLastTapRef.current = 0;
     }
-    const tour = game === "paintball" ? pbTourRef.current : fsTourRef.current;
+    const tour = game === "paintball" ? pbTourRef.current : game === "royale" ? false : fsTourRef.current;
     if (live || (warnAlways && !doubleTap)) { setBridgeLeave(game); return; }
     if (tour) resolveTourRound(false);
     closeBridge(game);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   /** تأیید شد: قواعد جدی — ثبت باخت + رنک + اعتبار آنلاین + حذف از دور تورنومنت */
-  const confirmBridgeLeave = useCallback((game: "paintball" | "football") => {
+  const confirmBridgeLeave = useCallback((game: "paintball" | "football" | "royale") => {
     setBridgeLeave(null);
-    const online = game === "paintball" ? pbAutoOnlineRef.current : fsAutoOnlineRef.current;
-    const tour = game === "paintball" ? pbTourRef.current : fsTourRef.current;
+    const online = game === "paintball" ? pbAutoOnlineRef.current : game === "royale" ? royaleAutoOnlineRef.current : fsAutoOnlineRef.current;
+    const tour = game === "paintball" ? pbTourRef.current : false;
     if (tour) {
       resolveTourRound(false);
       creditTournamentQuit(nameRef.current.trim() || tRef.current('بازیکن', 'Player'));
@@ -1021,6 +1031,39 @@ export default function PlayScreen() {
 
   const isBg = mode === "backgammon";
   const inGame = isBg ? bgsnap.phase !== "menu" : snap.phase !== "menu";
+
+  /* ————— v99: دکمهٔ بک تلگرام/اندروید — پایان «یهو ادامه بازی حکم میاد» —————
+     بک هیچ‌وقت پنل توقف/ادامه بازی را باز نمی‌کند:
+     · پل اکشن باز (رویال/پینت‌بال/فوتبال) → گفت‌وگوی خروج همان پل
+     · وسط بازی آفلاین → مستقیم «خروج از میز؟»
+     · لابی آنلاین باز → بستن لابی
+     · پنل پیش از بازی → بازگشت به بازی‌ها */
+  useEffect(() => {
+    const onBack = () => {
+      if (royaleOpen) { exitBridge("royale"); return; }
+      if (pbOpen) { exitBridge("paintball"); return; }
+      if (fsOpen) { exitBridge("football"); return; }
+      if (onlineOpen) {
+        const ph = netRef.current?.phase;
+        if (ph === "review") onlineRef.current?.declineJoin();
+        else if (ph && ph !== "live" && ph !== "setup" && ph !== "dropped") onlineRef.current?.cancel();
+        if (queueRef.current) { queueRef.current.leave(); queueRef.current = null; setQueue(null); }
+        setOnlineOpen(false);
+        setDropKind(null);
+        setAutoJoinCode(null);
+        setPendingAddId(null);
+        return;
+      }
+      if (inGame) {
+        setLeaveIntent("menu");
+        return;
+      }
+      app.navigate("games");
+    };
+    window.addEventListener("bombclub-back-pressed", onBack);
+    return () => window.removeEventListener("bombclub-back-pressed", onBack);
+  }, [royaleOpen, pbOpen, fsOpen, onlineOpen, inGame, app, exitBridge]);
+
   const inGameRef = useRef(inGame);
   inGameRef.current = inGame;
 
@@ -1541,6 +1584,16 @@ export default function PlayScreen() {
       if (app.quickIntent && app.quickIntent.game === "paintball") {
         app.clearQuickIntent();
         setPbAutoOnline(true);
+      }
+    } else if (g === "royale") {
+      /* ————— v99: بمب رویال — نبرد ۱به۱ آنلاین؛ گیت سلامت + پل مستقیم ————— */
+      if (tuneBool("gateHealthPb", true) && !healthGate()) return;
+      showBootSplash("paintball");
+      sfx.start();
+      setRoyaleOpen(true);
+      if (app.quickIntent && app.quickIntent.game === "royale") {
+        app.clearQuickIntent();
+        setRoyaleAutoOnline(true);
       }
     } else if (g === "online-hub") {
       /* درخواست تب از باشگاه آنلاین (بازی سریع / دوستان) */
@@ -2848,7 +2901,7 @@ export default function PlayScreen() {
       )}
 
       {/* ————— پنل پیش از بازی (قالب جدید) ————— */}
-      {!inGame && !fsOpen && !pbOpen && !onlineOpen && (
+      {!inGame && !fsOpen && !pbOpen && !royaleOpen && !onlineOpen && (
         <div className="absolute inset-0 z-[60] grid place-items-center px-6" style={{ paddingBottom: 20 }}>
           <motion.div
             initial={{ opacity: 0, y: 24, scale: 0.96 }}
@@ -2996,6 +3049,7 @@ export default function PlayScreen() {
           <div className="fs-game-host">
             <FingerFootballGame
               playerName={name.trim() || t("بازیکن بمب", "Bomb player")}
+              playerAvatar={app.customAvatar || app.avatar.img}
               autoOnline={fsAutoOnline}
               botFillSec={admin.settings.quickBotFillSec}
               appLang={isFa ? "fa" : "en"}
@@ -3080,12 +3134,56 @@ export default function PlayScreen() {
         </div>
       )}
 
+      {/* ——— بمب رویال (v99) — نبرد ۱به۱ آنلاین — full-screen bridge ——— */}
+      {royaleOpen && (
+        <div className="pb-bridge" role="dialog" aria-label={t("بمب رویال", "Bomb Royale")}>
+          <div className="fs-bridge-bar pb-bar">
+            <span className="fs-bridge-title pb-bar-title">👑 {t("بمب رویال · ۱ به ۱ آنلاین", "Bomb Royale · 1v1 online")}</span>
+            <button
+              type="button"
+              className="fs-bridge-close"
+              onClick={() => { sfx.click(); exitBridge("royale"); }}
+              aria-label={t("بستن بمب رویال و بازگشت به باشگاه", "Close Bomb Royale and return to the club")}
+              title={t("بازگشت به BombClub", "Back to BombClub")}
+            >
+              {t("بازگشت به باشگاه", "Back to club")}
+            </button>
+          </div>
+          <div className="fs-game-host">
+            <RoyaleGame
+              playerName={name.trim() || t("فرمانده بمب", "Bomb commander")}
+              isClubAdmin={app.isAdmin}
+              autoOnline={royaleAutoOnline}
+              onExit={() => { setRoyaleOpen(false); setRoyaleAutoOnline(false); app.navigate("games"); }}
+              onLiveChange={setRoyaleLive}
+              onMatchEnd={(res: RoyaleMatchResult) => {
+                /* v99: پایان بمب رویال — همان مسیر یکپارچهٔ logMatchEvent (دفتر بازیکن + رپ + XP + رنک + باتری) */
+                const reward = payOfflineReward(res.won);
+                if (reward > 0) {
+                  updateClub((c) => ({ ...c, coins: Math.round((c.coins + reward) * 100) / 100 }));
+                }
+                logMatchEvent({
+                  game: "royale",
+                  won: res.won,
+                  draw: res.draw,
+                  online: res.online || royaleAutoOnline,
+                  us: res.us,
+                  them: res.them,
+                });
+                window.setTimeout(() => bumpTreasureGame(), 60);
+                if (res.won) (confettiOn() ? particles.current : null)?.confetti(1.8);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       <ParticleLayer ref={particles} />
       {/* ————— v82: تأیید خروج حرفه‌ای از مسابقهٔ زندهٔ پل‌های اکشن ————— */}
       {bridgeLeave && (
         <BridgeLeaveDialog
           game={bridgeLeave}
-          online={bridgeLeave === "paintball" ? pbAutoOnline : fsAutoOnline}
+          online={bridgeLeave === "paintball" ? pbAutoOnline : bridgeLeave === "royale" ? royaleAutoOnline : fsAutoOnline}
           onStay={() => { sfx.click(); setBridgeLeave(null); }}
           onLeave={() => { sfx.click(); confirmBridgeLeave(bridgeLeave); }}
         />

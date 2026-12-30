@@ -1,0 +1,58 @@
+{
+ "meta": {
+  "createdAt": 1798444998642,
+  "version": "v92"
+ },
+ "users": {
+  "tg-6950307679": {
+   "id": "tg-6950307679",
+   "tgId": 6950307679,
+   "mode": "telegram",
+   "name": "bombowner",
+   "username": "bombowner",
+   "photo": "",
+   "coins": 0,
+   "xp": 0,
+   "wins": 0,
+   "losses": 0,
+   "vip": null,
+   "inventory": [],
+   "banned": null,
+   "scores": {},
+   "createdAt": 1798444999539,
+   "lastSeen": 1798444999795
+  },
+  "tg-777888999": {
+   "id": "tg-777888999",
+   "tgId": 777888999,
+   "mode": "telegram",
+   "name": "arash_real",
+   "username": "arash_real",
+   "photo": "",
+   "coins": 0,
+   "xp": 0,
+   "wins": 0,
+   "losses": 0,
+   "vip": null,
+   "inventory": [],
+   "banned": null,
+   "scores": {},
+   "createdAt": 1798445000465,
+   "lastSeen": 1798445004295
+  }
+ },
+ "messages": [],
+ "rooms": {},
+ "buddyReqs": [],
+ "buddyEdges": [],
+ "followEdges": [],
+ "config": {
+  "tickerEnabled": true,
+  "shopOpen": true,
+  "chatEnabled": true,
+  "roomsEnabled": true,
+  "vipPriceCoins": 2500,
+  "coinPerWin": 100,
+  "coinPerDraw": 40
+ }
+}

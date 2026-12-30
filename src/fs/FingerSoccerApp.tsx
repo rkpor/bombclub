@@ -89,6 +89,7 @@ function resolveNonClashingOpponentPuck(
  */
 export function FingerSoccerApp({
   playerName,
+  playerAvatar,
   autoOnline = false,
   onMatchEnd,
   onGoalCelebration,
@@ -98,6 +99,8 @@ export function FingerSoccerApp({
   onLiveChange,
 }: {
   playerName: string;
+  /** v99: عکس پروفایل واقعی بازیکن — به‌جای گربهٔ ثابت روی میز نشان داده می‌شود */
+  playerAvatar?: string;
   /** بازی سریع BombClub: skip the entry prompt and start online matchmaking right away */
   autoOnline?: boolean;
   onMatchEnd: (res: FsMatchResult) => void;
@@ -1829,6 +1832,7 @@ export function FingerSoccerApp({
                 <PlayerCatAvatar
                   active={flowStage === 'playing' && isYourTurn && phase !== 'gameover'}
                   size={38}
+                  img={playerAvatar}
                 />
                 {chatBubbles
                   .filter((b) => b.sender === 'bottom')

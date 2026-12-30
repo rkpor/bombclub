@@ -13,7 +13,7 @@
 import { useSyncExternalStore } from "react";
 import { tuneNum } from "@/lib/tune"; /* v81 نرخ‌های رنک + v82 اقتصاد ۲ */
 
-export type GameRankId = "hokm" | "shelem" | "spades" | "backgammon" | "football" | "paintball";
+export type GameRankId = "hokm" | "shelem" | "spades" | "backgammon" | "football" | "paintball" | "royale";
 
 export interface GameRankStats {
   pts: number;
@@ -377,4 +377,5 @@ export const GAME_RANK_LABEL: Record<string, string> = {
   backgammon: "تخته نرد حرفه‌ای",
   football: "فوتبال انگشتی",
   paintball: "پینت‌بال",
+  royale: "بمب رویال",
 };

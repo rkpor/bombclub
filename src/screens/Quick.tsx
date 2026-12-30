@@ -17,6 +17,7 @@ const BANNERS: Record<QuickGame, string> = {
   football: IMG.bannerFootball,
   backgammon: IMG.bannerBackgammon,
   paintball: IMG.bannerPaintball,
+  royale: IMG.bannerRoyale,
 };
 
 interface QuickEntry {
@@ -32,6 +33,7 @@ interface QuickEntry {
 }
 
 const ORDER: QuickEntry[] = [
+  { id: 'royale', section: 'royale', usesOnline: true, format: '۱ به ۱ آنلاین · نبرد برج‌ها', sizeable: false },
   { id: 'hokm', section: 'hokm', usesOnline: true, format: 'مسابقهٔ ۳ دسته', sizeable: true },
   { id: 'shelem', section: 'shelem', usesOnline: true, format: 'مسابقهٔ ۳ دسته', sizeable: true },
   { id: 'spades', section: 'spades', usesOnline: true, format: 'مسابقهٔ ۳ دسته', sizeable: true },
@@ -56,6 +58,7 @@ export function QuickScreen() {
   const qh = admin.settings.quickHands;
   const quickOff = (id: QuickGame) => (admin.settings.quickPerGame as Record<string, boolean | undefined>)[id] === false;
   const fmtFor = (id: QuickGame): [string, string] => {
+    if (id === 'royale') return ['۱ به ۱ آنلاین · نبرد برج‌ها', '1v1 online · tower duel'];
     if (id === 'backgammon') return ['تک‌بازی آنلاین', 'Single online game'];
     if (id === 'football') return ['۱ به ۱ · تا ۳ گل', '1v1 · first to 3 goals'];
     if (id === 'paintball') return ['۴ به ۴ · رنک‌دار', '4v4 · ranked'];
@@ -197,7 +200,7 @@ export function QuickScreen() {
           )}
         </p>
       </div>
-      <div className="pb-2 pt-1 text-center text-[11px] text-white/30">{digits('BombClub · v98')} {t('· بازی سریع آنلاین', '· Quick online play')}</div>
+      <div className="pb-2 pt-1 text-center text-[11px] text-white/30">{digits('BombClub · v100')} {t('· بازی سریع آنلاین', '· Quick online play')}</div>
 
       {/* ————— launch config sheet ————— */}
       <Sheet open={!!sel} onClose={() => setSel(null)}>
@@ -219,7 +222,10 @@ function QuickConfig({ game, size, setSize, onLaunch }: { game: QuickGame; size:
   const isFootball = game === 'football';
   const isBg = game === 'backgammon';
   const isPb = game === 'paintball';
-  const fmt: [string, string] = game === 'backgammon'
+  const isRoyale = game === 'royale';
+  const fmt: [string, string] = game === 'royale'
+    ? ['۱ به ۱ آنلاین · نبرد برج‌ها', '1v1 online · tower duel']
+    : game === 'backgammon'
     ? ['تک‌بازی آنلاین', 'Single online game']
     : game === 'football'
       ? ['۱ به ۱ · تا ۳ گل', '1v1 · first to 3 goals']
@@ -245,7 +251,7 @@ function QuickConfig({ game, size, setSize, onLaunch }: { game: QuickGame; size:
       </div>
       <p className="mt-0.5 text-[11.5px] text-white/50">{tl(cat.provider)}</p>
 
-      {!isFootball && !isBg && !isPb && (
+      {!isFootball && !isBg && !isPb && !isRoyale && (
         <>
           <div className="mt-4 text-[13px] font-bold text-white/80">{t('تعداد بازیکن واقعی', 'Real players at the table')}</div>
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -273,13 +279,15 @@ function QuickConfig({ game, size, setSize, onLaunch }: { game: QuickGame; size:
       <div className="mt-3.5 flex items-start gap-2.5 rounded-[18px] border border-white/10 bg-white/[0.04] px-3.5 py-3">
         {isFootball ? <Globe size={15} className="mt-0.5 shrink-0 text-emerald-300" /> : <Bot size={15} className="mt-0.5 shrink-0 text-emerald-300" />}
         <p className="text-[11.5px] leading-relaxed text-white/60">
-          {isFootball
-            ? t('جستجوی خودکار حریف روی سرورهای زندهٔ فوتبال انگشتی؛ بعد از اتصال، زمین، تیم و شکل‌مربی را انتخاب می‌کنی.', 'Auto matchmaking on the live finger-football servers; after connecting you pick the stadium, team and formation.')
-            : isBg
-              ? t('تک‌بازی آنلاین نرد فقط با حریف واقعی؛ اگر حریفی در صف نباشد، جستجو خودکار ادامه پیدا می‌کند.', 'Online 1v1 backgammon with a real opponent only; if nobody is in the queue, the search keeps retrying automatically.')
-              : isPb
-                ? t('نبرد ۴به۴ رنگ‌پاشی با ربات‌های بمب — زمین را رنگ کن یا تیم حریف را حذف کن؛ برد در حالت رنک‌دار امتیاز رنک کامل می‌دهد.', '4v4 paint war against Bomb bots — paint the turf or eliminate the other team; a ranked win pays full rank points.')
-                : t('حریف‌ها به‌صورت تصادفی از بین بازیکنانی که همین حالا در صف هستند انتخاب می‌شوند.', 'Opponents are matched randomly from players currently in the queue.')}
+          {isRoyale
+            ? t('نبرد ۱به۱ آنلاین بمب رویال — اتاق بساز و کدش را برای حریف بفرست، یا با کد وارد نبرد حریف شو؛ هر دو روی یک نقشه و با دیک خودت. حریف واقعی، رنک کامل.', 'Bomb Royale 1v1 online — create a room and share the code with your rival, or join theirs with a code; same map, your own deck, a real opponent and full rank.')
+            : isFootball
+              ? t('جستجوی خودکار حریف روی سرورهای زندهٔ فوتبال انگشتی؛ بعد از اتصال، زمین، تیم و شکل‌مربی را انتخاب می‌کنی.', 'Auto matchmaking on the live finger-football servers; after connecting you pick the pitch, team and coach formation.')
+              : isBg
+                ? t('تک‌بازی آنلاین نرد فقط با حریف واقعی؛ اگر حریفی در صف نباشد، جستجو خودکار ادامه پیدا می‌کند.', 'Online 1v1 backgammon with a real opponent only; if nobody is in the queue the search keeps retrying automatically.')
+                : isPb
+                  ? t('نبرد ۴به۴ رنگ‌پاشی با ربات‌های بمب — زمین را رنگ کن یا تیم حریف را حذف کن؛ برد در حالت رنک‌دار امتیاز رنک کامل می‌دهد.', '4v4 paint war against Bomb bots — paint the turf or eliminate the rival team; a ranked win grants full rank points.')
+                  : t('حریف‌ها به‌صورت تصادفی از بین بازیکنانی که همین حالا در صف هستند انتخاب می‌شوند.', 'Opponents are matched randomly from players currently in the queue.')}
         </p>
       </div>
 
@@ -299,7 +307,7 @@ function QuickConfig({ game, size, setSize, onLaunch }: { game: QuickGame; size:
         style={{ background: 'linear-gradient(135deg,#10b981 0%,#0d9488 55%,#059669 100%)', boxShadow: '0 16px 34px -14px rgba(16,185,129,.8)' }}
       >
         <Zap size={18} fill="currentColor" />
-        {isFootball || isPb ? t('ورود سریع به بازی', 'Quick-enter game') : t('شروع جستجوی بازیکن', 'Start player search')}
+        {isFootball || isPb || isRoyale ? t('ورود سریع به بازی', 'Quick-enter game') : t('شروع جستجوی بازیکن', 'Start player search')}
       </button>
       <p className="mt-2 text-center text-[11px] text-white/45">
         {num(cat.players)} {t('بازیکن در این بازی · ورودی رایگان', 'players in this game · free entry')}

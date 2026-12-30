@@ -15,6 +15,8 @@ export interface CatalogGame {
   players: number;
   /** extra cards that are not playable modes */
   special?: 'tournament' | 'treasure';
+  /** v99: بازی آنلاین‌محور — با کلید «خاموش کردن بازی‌های آفلاین» قفل نمی‌شود */
+  onlineOnly?: boolean;
 }
 
 export const CATALOG: CatalogGame[] = [
@@ -83,6 +85,18 @@ export const CATALOG: CatalogGame[] = [
     players: 764,
   },
   {
+    id: 'royale',
+    section: 'royale',
+    name: { fa: 'بمب رویال', en: 'Bomb Royale' },
+    tagline: { fa: '۱ به ۱ آنلاین · نبرد برج‌ها با کارت‌های جنگی', en: '1v1 online · tower duel with battle cards' },
+    provider: { fa: 'بمب اوریجینال', en: 'Bomb Originals' },
+    cover: { emoji: '👑', from: '#7c3aed', to: '#312e81' },
+    img: IMG.gameRoyale, /* v99: لوگوی رسمی بمب رویال */
+    badge: 'new',
+    players: 596,
+    onlineOnly: true,
+  },
+  {
     id: 'tournament',
     section: 'tournament',
     special: 'tournament',
@@ -105,4 +119,4 @@ export const CATALOG: CatalogGame[] = [
   },
 ];
 
-export const PLAYABLE_IDS = ['hokm', 'shelem', 'spades', 'backgammon', 'football', 'paintball'];
+export const PLAYABLE_IDS = ['hokm', 'shelem', 'spades', 'backgammon', 'football', 'paintball', 'royale'];

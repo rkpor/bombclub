@@ -58,11 +58,13 @@ export type Overlay = 'drawer' | 'notifications' | 'support' | 'game' | 'store' 
 export type ProfileTab = 'general' | 'progress' | 'friends' | 'wallet' | 'security';
 export type ToastKind = 'success' | 'info' | 'error';
 /** playable ids: real game modes + the finger-football / paintball bridges */
-export type GameId = 'hokm' | 'spades' | 'shelem' | 'backgammon' | 'football' | 'paintball' | 'online-hub';
+/* v99: بمب رویال هم یک مقصد GameId است */
+export type GameId = 'hokm' | 'spades' | 'shelem' | 'backgammon' | 'football' | 'paintball' | 'royale' | 'online-hub';
 /* v98: شناسهٔ بازی‌های آفلاینِ تحت کلید خاموش/روشن — رویدادها و مسیرهای آنلاین خارج هستند */
 const OFFLINE_GAME_GATE = new Set<string>(['hokm', 'shelem', 'spades', 'backgammon', 'football', 'paintball']);
 /** games reachable from the Quick Play screen (بازی سریع) — v79: + پینت‌بال */
-export type QuickGame = 'hokm' | 'spades' | 'shelem' | 'backgammon' | 'football' | 'paintball';
+/* v99: بمب رویال هم به بازی سریع نشست — نبرد ۱به۱ آنلاین */
+export type QuickGame = 'hokm' | 'spades' | 'shelem' | 'backgammon' | 'football' | 'paintball' | 'royale';
 /** one-shot launch intent from the Quick Play screen → consumed by the Play screen on mount */
 export interface QuickIntent {
   game: QuickGame;
@@ -641,7 +643,7 @@ export function AppProvider({
   const openQuick = useCallback((game: QuickGame, size: 2 | 4 = 2) => {
     sfx.click();
     setQuickIntent({ game, size, seq: Date.now() });
-    setGameId(game === 'football' || game === 'paintball' ? game : 'online-hub');
+    setGameId(game === 'football' || game === 'paintball' || game === 'royale' ? game : 'online-hub');
     setOverlay(null);
     if (screenRef.current !== 'play') {
       setPrevScreen(screenRef.current);

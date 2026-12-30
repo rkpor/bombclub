@@ -15,6 +15,7 @@ import bannerSpades from '@/assets/banners/spades.jpg';
 import bannerFootball from '@/assets/banners/football.jpg';
 import bannerBackgammon from '@/assets/banners/backgammon.jpg';
 import bannerPaintball from '@/assets/banners/paintball.jpg'; /* v79: بنر رسمی پینت‌بال */
+import bannerRoyale from '@/assets/banners/royale.jpg'; /* v99: بنر رسمی بمب رویال */
 import ghostAdmin from '@/assets/img/admin-ghost.png';
 /* v57: لوگوهای رسمی بازی‌ها از بنر اختصاصی کلاب — WebP شفاف‌گوشه، برش‌خورده از بنر «لوگوی بازی‌ها» */
 import gameHokm from '@/assets/games/hokm.webp';
@@ -23,6 +24,7 @@ import gameBackgammon from '@/assets/games/backgammon.webp';
 import gameFootball from '@/assets/games/football.webp';
 import gameTournament from '@/assets/games/tournament.webp';
 import gamePaintball from '@/assets/games/paintball.webp'; /* v79: لوگوی رسمی پینت‌بال */
+import gameRoyale from '@/assets/games/royale.webp'; /* v99: لوگوی رسمی بمب رویال */
 /* v63: هنر «دنیای بازی» بمب کلاب برای لودینگ تازهٔ صفحهٔ اول — از طراحی اختصاصی کاربر */
 import worldLoading from '@/assets/login/bombclub-world.webp';
 /* v59: قاب‌های اسم (۲۵) و نشان‌های سیستمی (۳۱) — برش‌خورده از دو بنر اختصاصی کلاب
@@ -36,7 +38,7 @@ export const FRAME_IMGS: string[] = Object.keys(frameMods).sort(numSort).map((k)
 export const BADGE_IMGS: string[] = Object.keys(badgeMods).sort(numSort).map((k) => badgeMods[k]);
 import type { L } from './i18n';
 
-export const IMG = { hero, live, deposit, verify, signup, avatar1, avatar2, slots, crash, tournament, bannerHokm, bannerShelem, bannerSpades, bannerFootball, bannerBackgammon, bannerPaintball, ghostAdmin, gameHokm, gameShelem, gameBackgammon, gameFootball, gameTournament, gamePaintball, worldLoading };
+export const IMG = { hero, live, deposit, verify, signup, avatar1, avatar2, slots, crash, tournament, bannerHokm, bannerShelem, bannerSpades, bannerFootball, bannerBackgammon, bannerPaintball, bannerRoyale, ghostAdmin, gameHokm, gameShelem, gameBackgammon, gameFootball, gameTournament, gamePaintball, gameRoyale, worldLoading };
 
 /** Change your brand name here */
 export const BRAND: L = { fa: 'بمب کلاب', en: 'BombClub' };

@@ -56,13 +56,13 @@ export function BridgeLeaveDialog({
   onStay,
   onLeave,
 }: {
-  game: "paintball" | "football";
+  game: "paintball" | "football" | "royale";
   online: boolean;
   onStay: () => void;
   onLeave: () => void;
 }) {
   const { t } = useLang();
-  const title = game === "paintball" ? t("پینت‌بال بمب کلاب", "BombClub Paintball") : t("فوتبال انگشتی", "Finger Football");
+  const title = game === "paintball" ? t("پینت‌بال بمب کلاب", "BombClub Paintball") : game === "royale" ? t("بمب رویال · ۱ به ۱ آنلاین", "Bomb Royale · 1v1 online") : t("فوتبال انگشتی", "Finger Football");
   return (
     <div className="overlay leave-overlay bridge-leave" data-testid="bridge-leave" onPointerDown={onStay}>
       <div className="panel leave-panel" onPointerDown={(e) => e.stopPropagation()}>

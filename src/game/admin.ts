@@ -200,6 +200,7 @@ export const SECTIONS_FA: Record<string, string> = {
   backgammon: "تخته نرد حرفه‌ای",
   fingersoccer: "فوتبال انگشتی",
   paintball: "پینت‌بال",
+  royale: "بمب رویال (۱به۱ آنلاین)",
   online: "باشگاه آنلاین (میز و کد)",
   tournament: "تورنومنت",
   treasure: "مسیر گنجینهٔ روزانه",

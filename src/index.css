@@ -4368,6 +4368,9 @@ button { font-family: inherit; }
   touch-action: manipulation;
 }
 .fs-bridge-bar {
+  /* v99: بالاتر از اورلی‌های fixed بازی رویال (z-30) — دکمهٔ بازگشت همیشه در دسترس است */
+  position: relative;
+  z-index: 40;
   flex: none;
   height: 42px;
   display: flex;
@@ -10068,4 +10071,145 @@ html[data-tune-bracket="off"] .tn-bracket * { transition: none !important; anima
   border-radius: 8px; font-size: 10px; font-weight: 900;
   color: #fde68a; background: rgba(250,204,21,.13);
   border: 1px solid rgba(250,204,21,.3);
+}
+
+/* ————————————————— v99: استایل‌های «بمب رویال» — نبرد ۱به۱ آنلاین —————————————————
+   فقط کلاس‌ها و کی‌فریم‌های مخصوص بازی رویال؛ بدون دست‌کاری پایهٔ بمب کلاب.
+   فونت Chakra Petch در دسترس نیست — بدون تکان، روی وزیرمتن می‌افتد. */
+.font-tactical {
+  font-family: 'Chakra Petch', 'Vazirmatn', sans-serif;
+  letter-spacing: 0.04em;
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(251, 191, 36, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(249, 115, 22, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+}
+
+@keyframes bannerPop {
+  0% {
+    transform: scale(0.65) translateY(-12px);
+    opacity: 0;
+  }
+  18% {
+    transform: scale(1.06) translateY(0);
+    opacity: 1;
+  }
+  82% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.95) translateY(-8px);
+    opacity: 0;
+  }
+}
+
+@keyframes energyShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes starPop {
+  0% {
+    transform: scale(0) rotate(-30deg);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.22) rotate(6deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 2.2s ease-in-out infinite;
+}
+
+.animate-banner-pop {
+  animation: bannerPop 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-energy-shimmer {
+  background-size: 200% 100%;
+  animation: energyShimmer 2.5s linear infinite;
+}
+
+.animate-star-pop {
+  animation: starPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.tactical-glass {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.82) 0%, rgba(10, 15, 30, 0.9) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.card-metallic {
+  background: linear-gradient(165deg, rgba(30, 41, 59, 0.96) 0%, rgba(15, 23, 42, 0.98) 65%, rgba(9, 13, 25, 1) 100%);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+@keyframes legendaryBorder {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes emotePop {
+  0% {
+    transform: scale(0.35) translateY(10px);
+    opacity: 0;
+  }
+  18% {
+    transform: scale(1.12) translateY(0);
+    opacity: 1;
+  }
+  82% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.85) translateY(-10px);
+    opacity: 0;
+  }
+}
+
+@keyframes radarSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.legendary-glow {
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.45), 0 0 32px rgba(236, 72, 153, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.animate-emote-pop {
+  animation: emotePop 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-radar-spin {
+  animation: radarSpin 2s linear infinite;
 }

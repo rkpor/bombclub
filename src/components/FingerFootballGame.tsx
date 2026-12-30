@@ -18,6 +18,7 @@ export interface FbMatchResult {
    (physics + AI + renderer), sounds, pre-game wizard and MQTT online play. */
 export function FingerFootballGame({
   playerName,
+  playerAvatar,
   autoOnline = false,
   onMatchEnd,
   onGoalCelebration,
@@ -27,6 +28,8 @@ export function FingerFootballGame({
   onLiveChange,
 }: {
   playerName: string;
+  /** v99: عکس پروفایل بازیکن از بمب کلاب */
+  playerAvatar?: string;
   /** بازی سریع: skip the entry prompt and jump straight into online matchmaking */
   autoOnline?: boolean;
   onExit?: () => void;
@@ -58,6 +61,7 @@ export function FingerFootballGame({
   return (
     <FingerSoccerApp
       playerName={playerName}
+      playerAvatar={playerAvatar}
       autoOnline={autoOnline}
       botFillSec={botFillSec}
       onMatchEnd={handleMatchEnd}

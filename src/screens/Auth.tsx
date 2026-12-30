@@ -127,7 +127,7 @@ export function AuthScreen() {
         </div>
 
         <p className="mt-6 text-center text-[11px] leading-relaxed text-white/35">
-          {t('بمب کلاب · نسخهٔ ۹۸ — بازی سریع آنلاین، بازی‌های آفلاین با کلید خاموش/روشن + دکمهٔ فروشگاه در نوار پایین', 'BombClub · v98 — quick online play, offline games with an on/off switch + a Shop button in the bottom bar')}
+          {t('بمب کلاب · نسخهٔ ۱۰۰ — بمب رویال ۱به۱ آنلاین، بازی سریع آنلاین و بازی‌های آفلاین با کلید خاموش/روشن', 'BombClub · v100 — Bomb Royale 1v1 online, quick online play and offline games with an on/off switch')}
         </p>
       </div>
 

@@ -22,9 +22,9 @@ import {
   type LeagueRow,
 } from "@/game/gameRank";
 
-export type LeagueGameId = "hokm" | "shelem" | "spades" | "backgammon" | "football" | "paintball";
+export type LeagueGameId = "hokm" | "shelem" | "spades" | "backgammon" | "football" | "paintball" | "royale";
 
-export const LEAGUE_GAMES: LeagueGameId[] = ["hokm", "shelem", "spades", "backgammon", "football", "paintball"];
+export const LEAGUE_GAMES: LeagueGameId[] = ["hokm", "shelem", "spades", "backgammon", "football", "paintball", "royale"];
 
 /** نسخهٔ دادهٔ رنک — برای بازرender شدن زندهٔ جدول با هر مسابقه */
 function useRankVersion(): number {

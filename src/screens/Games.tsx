@@ -25,8 +25,8 @@ type Cat = 'all' | 'fav' | 'card' | 'board' | 'action' | 'special';
 
 const CARD_IDS = ['hokm', 'shelem', 'spades'];
 const BOARD_IDS = ['backgammon', 'football'];
-/* v79: پینت‌بال — دستهٔ تازهٔ «اکشن» */
-const ACTION_IDS = ['paintball'];
+/* v79: پینت‌بال — دستهٔ تازهٔ «اکشن» — v99: بمب رویال هم به اکشن نشست */
+const ACTION_IDS = ['paintball', 'royale'];
 const SPECIAL_IDS = ['tournament', 'treasure'];
 
 export function GamesScreen() {
@@ -305,7 +305,8 @@ function GameCard({ game, idx, globalOff, offlineOff, batteryEmpty, disabled, on
   const fav = favorites.includes(game.id);
   const off = disabled || (globalOff && !game.special);
   /* v98: کلید خاموش/روشن بازی‌های آفلاین — فقط بازی‌های آفلاین قفل می‌شوند، رویدادها نه */
-  const offlineLocked = offlineOff && !game.special;
+  /* v99: بازی‌های آنلاین‌محور (بمب رویال) با کلید بازی‌های آفلاین قفل نمی‌شوند */
+  const offlineLocked = offlineOff && !game.special && !game.onlineOnly;
   const batteryLocked = batteryEmpty && !game.special;
   const accent = game.cover?.from ?? '#7c3aed';
   const accent2 = game.cover?.to ?? '#1e1b4b';

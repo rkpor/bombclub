@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
-import { Bot, Eye, ScrollText, Sparkles, Trophy, Zap } from 'lucide-react';
+import { Bot, Eye, ScrollText, Sparkles, Trophy, WifiOff, Zap } from 'lucide-react';
 import { useApp } from '@/lib/store';
 import { sfx } from '@/game/sound';
 import { useSupportThreadOf } from '@/game/support';
@@ -30,7 +30,9 @@ export function HomeScreen() {
         <MaintenanceBanner />
         <AnnouncementBanner />
         {tuneBool('homeOnlineChip', true) && <ChampionsTicker />}
-        <HeroCarousel />
+        {/* v99: جای‌به‌جایی به درخواست کاربر — «بازی‌های آفلاین» بالا (جای بنر چرخان)،
+            بنر چرخان پایین (جای بازی‌ها) — بازیکن اول بازی‌ها را می‌بیند */}
+        <OfflineGamesStrip />
         {news && (
           <div className="home-news-line flex items-center gap-2 rounded-[18px] border border-white/10 bg-white/[0.04] px-4 py-2.5 text-[12px] font-semibold text-white/70" data-testid="home-news-line">
             <Sparkles size={13} className="shrink-0 text-amber-300" />
@@ -40,7 +42,7 @@ export function HomeScreen() {
         {widgets !== 'hidden' && <HomeWidgetRow full={widgets === 'full'} />}
         <ActionCards />
         <TournamentCard />
-        <PopularGames />
+        <HeroCarousel />
         <Footer />
       </div>
     </ScreenScroll>
@@ -493,14 +495,27 @@ function TournamentCard() {
   );
 }
 
-/* ---------------- popular games ---------------- */
-function PopularGames() {
+/* ---------------- v99: بازی‌های آفلاین — جای بنر چرخان نشست؛ عنوان صریح آفلاین ---------------- */
+function OfflineGamesStrip() {
   const { t, num, tl } = useLang();
   const { navigate, openGame } = useApp();
-  const list = CATALOG.filter((g) => !g.special).slice(0, 5);
+  /* v99: همهٔ ۷ بازی — بمب رویال هم در ویترین خانه */
+  const list = CATALOG.filter((g) => !g.special).slice(0, 7);
   return (
     <section className="pt-3">
-      <SectionHeader title={t('بازی‌های محبوب', 'Popular games')} icon={<Zap size={18} className="text-orange-400" />} action={t('همه بازی‌ها', 'See all')} onAction={() => navigate('games')} />
+      <SectionHeader
+        title={t('بازی‌های آفلاین', 'Offline games')}
+        icon={<WifiOff size={17} className="text-violet-300" />}
+        action={t('همه بازی‌ها', 'See all')}
+        onAction={() => navigate('games')}
+      />
+      <div className="mt-2 flex items-center gap-2 text-[11px] font-semibold text-white/45">
+        <span className="flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-[9.5px] font-black text-violet-200">
+          <WifiOff size={9} />
+          {t('آفلاین · روی دستگاه شما', 'Offline · on your device')}
+        </span>
+        <span>{t('مقابل ربات میرا، بدون اینترنت — برای بازی آنلاین به «بازی سریع آنلاین» بروید', 'Against Mira bots, no internet — for online play use Quick online play')}</span>
+      </div>
       <div className="no-scrollbar -mx-4 mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
         {list.map((g) => (
           <button key={g.id} onClick={() => openGame(g.id as 'hokm')} className="group w-[136px] shrink-0 snap-start text-start">
@@ -554,7 +569,7 @@ function Footer() {
         <span className="text-[12px]">{t('بازی مسئولانه', 'Play responsibly')}</span>
       </div>
       <div className="footer-ver-chip rounded-full bg-white/[.05] px-3.5 py-1.5 text-[11px] font-bold text-white/45 ring-1 ring-white/10">
-        {t('نسخهٔ ۹۶ · دیتابیس واقعی بازیکنان — تغییرات مدیریت درجا روی کاربر، همگام‌سازی زنده 💣', 'v96 · real player database — admin changes land on users instantly, live sync 💣')}
+        {t('نسخهٔ ۱۰۰ · بمب رویال ۱به۱ آنلاین + دیتابیس واقعی و همگام‌سازی زنده 💣', 'v100 · Bomb Royale 1v1 online + real database with live sync 💣')}
       </div>
       <div className="text-[11px] text-white/25">© 2026 BombClub</div>
     </div>

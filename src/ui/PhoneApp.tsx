@@ -88,7 +88,7 @@ function TopSafeStrip({ height, chipUp }: { height: string; chipUp: boolean }) {
 
 /* v64: پراپ splash حذف شد — بدون اسپلش داخلی، ورود مستقیم */
 export function PhoneApp({ framed = false, decorative = false }: { framed?: boolean; decorative?: boolean }) {
-  const { screen } = useApp();
+  const { screen, overlay } = useApp();
   const app = useApp();
   const { dir, isFa, t } = useLang();
   const gid = useId();
@@ -140,6 +140,37 @@ export function PhoneApp({ framed = false, decorative = false }: { framed?: bool
     window.addEventListener('bombclub-guest-chip-closed', onClose);
     return () => window.removeEventListener('bombclub-guest-chip-closed', onClose);
   }, []);
+  /* ————— v99: دکمهٔ بک تلگرام/اندروید — مدیریت سراسری و حرفه‌ای —————
+     · هر صفحه‌ای جز خانه/ورود → دکمهٔ بک تلگرام نمایان می‌شود
+     · اورلی باز (فروشگاه/تورنومنت/…) → بک همان را می‌بندد
+     · صفحهٔ بازی → رویداد bombclub-back-pressed به Play.tsx (خروج درست از میز،
+       نه «یهو ادامه بازی حکم») و صفحهٔ دیگر → بازگشت به خانهٔ کلاب */
+  const backScreenRef = useRef(screen);
+  backScreenRef.current = screen;
+  const backOverlayRef = useRef(overlay);
+  backOverlayRef.current = overlay;
+  useEffect(() => {
+    const wb = (window as unknown as { Telegram?: { WebApp?: { BackButton?: { show: () => void; hide: () => void; onClick: (cb: () => void) => void; offClick: (cb: () => void) => void } } } }).Telegram?.WebApp;
+    const bb = wb?.BackButton;
+    if (!bb) return;
+    const onBack = () => {
+      const ov = backOverlayRef.current;
+      const sc = backScreenRef.current;
+      if (ov) { app.close(); return; }
+      if (sc === 'play') { window.dispatchEvent(new CustomEvent('bombclub-back-pressed')); return; }
+      if (sc !== 'home' && sc !== 'auth') { app.navigate('home'); return; }
+    };
+    bb.onClick(onBack);
+    return () => bb.offClick(onBack);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const bb = (window as unknown as { Telegram?: { WebApp?: { BackButton?: { show: () => void; hide: () => void } } } }).Telegram?.WebApp?.BackButton;
+    if (!bb) return;
+    if (screen !== 'home' && screen !== 'auth') bb.show();
+    else bb.hide();
+  }, [screen]);
+
   const volatileNow = typeof window !== 'undefined' && window.__bombStorageVolatile === true && !decorative;
   const guestPad = volatileNow && !chipGone ? 36 : 0;
   const chipUp = guestPad > 0;

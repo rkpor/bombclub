@@ -22,6 +22,8 @@ export const GAME_FA: Record<string, string> = {
   spades: "حکم اسپیک",
   backgammon: "تخته نرد حرفه‌ای",
   football: "فوتبال انگشتی",
+  paintball: "پینت‌بال",
+  royale: "بمب رویال",
 };
 
 export interface PlayerEvent {

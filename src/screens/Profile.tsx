@@ -1756,9 +1756,9 @@ function SecurityTab() {
       </Section>
 
       {/* ————— دربارهٔ کلاب ————— */}
-      <Section icon={Sparkles} title={t('دربارهٔ بمب کلاب', 'About BombClub')} sub={t('نسخهٔ ۹۵ — بازی‌های پاسور دونفرهٔ واقعی، بازی آنلاین بدون ربات', 'v95 — true 2-player card games, real online play without bots')}>
+      <Section icon={Sparkles} title={t('دربارهٔ بمب کلاب', 'About BombClub')} sub={t('نسخهٔ ۱۰۰ — بمب رویال ۱به۱ آنلاین، بازی سریع آنلاین و فیکس کامل پروژه', 'v100 — Bomb Royale 1v1 online, quick online play and a full project fix')}>
         <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
-          {tuneBool('proVersionChip', true) && <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-violet-200 ring-1 ring-violet-400/30" data-testid="profile-version-chip">{t('نسخهٔ ۹۵', 'v95')}</span>}
+          {tuneBool('proVersionChip', true) && <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-violet-200 ring-1 ring-violet-400/30" data-testid="profile-version-chip">{t('نسخهٔ ۱۰۰', 'v100')}</span>}
           <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-200 ring-1 ring-amber-400/30">{t('سپر حافظهٔ مرورگر', 'Storage shield')}</span>
           <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-200 ring-1 ring-emerald-400/30">{t('گارد یکپارچگی فعال', 'Integrity guard on')}</span>
           <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-200 ring-1 ring-sky-400/30">{t('لیمیتر خرید فعال', 'Purchase limiter on')}</span>

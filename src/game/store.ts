@@ -417,43 +417,43 @@ const STORE_ITEMS_BASE: StoreItem[] = [
      برای بازیکنان سطح ۵۰ به بالا باز می‌شوند. ————— */
   {
     id: "pack-bronze", kind: "pack", name: "بستهٔ برنز بمب",
-    desc: "۵ بمب گلد → ۴ بمب گلد هدیه + ۲ شارژ — شروع هوشمندانه برای تازه‌واردها",
-    price: 5, rarity: "common", tag: "اقتصادی", gold: 4, charge: 2, swatch: ["#d97706", "#7c2d12"],
+    desc: "۵ بمب گلد → ۱ بمب گلد هدیه + ۲ شارژ — شروع هوشمندانه برای تازه‌واردها",
+    price: 5, rarity: "common", tag: "اقتصادی", gold: 1, charge: 2, swatch: ["#d97706", "#7c2d12"],
   },
   {
     id: "pack-duo", kind: "pack", name: "بستهٔ دوتایی شارژ",
-    desc: "۸ بمب گلد → ۶ بمب گلد هدیه + ۴ شارژ — دو روز بازی بدون توقف",
-    price: 8, rarity: "common", gold: 6, charge: 4, swatch: ["#f59e0b", "#92400e"],
+    desc: "۸ بمب گلد → ۲ بمب گلد هدیه + ۴ شارژ — دو روز بازی بدون توقف",
+    price: 8, rarity: "common", gold: 2, charge: 4, swatch: ["#f59e0b", "#92400e"],
   },
   {
     id: "pack-silver", kind: "pack", name: "بستهٔ نقرهٔ باشگاه",
-    desc: "۱۰ بمب گلد → ۸ بمب گلد هدیه + ۵ شارژ — انتخاب متوازن حرفه‌ای‌ها",
-    price: 10, rarity: "rare", tag: "محبوب", gold: 8, charge: 5, swatch: ["#cbd5e1", "#64748b"],
+    desc: "۱۰ بمب گلد → ۲ بمب گلد هدیه + ۵ شارژ — انتخاب متوازن حرفه‌ای‌ها",
+    price: 10, rarity: "rare", tag: "محبوب", gold: 2, charge: 5, swatch: ["#cbd5e1", "#64748b"],
   },
   {
     id: "pack-trio", kind: "pack", name: "بستهٔ سه‌گانهٔ شارژ",
-    desc: "۱۲ بمب گلد → ۹ بمب گلد هدیه + ۸ شارژ — باتری همیشه پر، کیف همیشه پر",
-    price: 12, rarity: "rare", gold: 9, charge: 8, swatch: ["#e2e8f0", "#475569"],
+    desc: "۱۲ بمب گلد → ۳ بمب گلد هدیه + ۸ شارژ — باتری همیشه پر، کیف همیشه پر",
+    price: 12, rarity: "rare", gold: 3, charge: 8, swatch: ["#e2e8f0", "#475569"],
   },
   {
     id: "pack-gold", kind: "pack", name: "بستهٔ طلایی بمب",
-    desc: "۲۰ بمب گلد → ۱۶ بمب گلد هدیه + ۱۲ شارژ — بهترین نسبت قیمت باشگاه",
-    price: 20, rarity: "epic", tag: "بصرفه", gold: 16, charge: 12, swatch: ["#fbbf24", "#b45309"],
+    desc: "۲۰ بمب گلد → ۴ بمب گلد هدیه + ۱۲ شارژ — بهترین نسبت قیمت باشگاه",
+    price: 20, rarity: "epic", tag: "بصرفه", gold: 4, charge: 12, swatch: ["#fbbf24", "#b45309"],
   },
   {
     id: "pack-platinum", kind: "pack", name: "بستهٔ پلاتین بمب",
-    desc: "۳۵ بمب گلد → ۲۸ بمب گلد هدیه + ۲۵ شارژ — بستهٔ رسمی مسابقه‌های فصلی",
-    price: 35, rarity: "epic", gold: 28, charge: 25, swatch: ["#e5e4e2", "#57534e"],
+    desc: "۳۵ بمب گلد → ۶ بمب گلد هدیه + ۲۵ شارژ — بستهٔ رسمی مسابقه‌های فصلی",
+    price: 35, rarity: "epic", gold: 6, charge: 25, swatch: ["#e5e4e2", "#57534e"],
   },
   {
     id: "pack-vip-guest", kind: "pack", name: "بستهٔ VIP مهمان",
-    desc: "۶۰ بمب گلد → ۵۰ بمب گلد هدیه + ۴۰ شارژ — پذیرایی رسمی میزهای VIP باشگاه",
-    price: 60, rarity: "legendary", tag: "سطح ۵۰", minLevel: 50, gold: 50, charge: 40, swatch: ["#c4b5fd", "#4c1d95"],
+    desc: "۶۰ بمب گلد → ۱۰ بمب گلد هدیه + ۴۰ شارژ — پذیرایی رسمی میزهای VIP باشگاه",
+    price: 60, rarity: "legendary", tag: "سطح ۵۰", minLevel: 50, gold: 10, charge: 40, swatch: ["#c4b5fd", "#4c1d95"],
   },
   {
     id: "pack-vip-legend", kind: "pack", name: "بستهٔ افسانهٔ VIP",
-    desc: "۸۸ بمب گلد → ۷۰ بمب گلد هدیه + ۸۰ شارژ — بزرگ‌ترین بستهٔ باشگاه؛ فقط لژدارهای سطح ۵۰",
-    price: 88, rarity: "legendary", tag: "سطح ۵۰", minLevel: 50, gold: 70, charge: 80, swatch: ["#a78bfa", "#2e1065"],
+    desc: "۸۸ بمب گلد → ۱۵ بمب گلد هدیه + ۸۰ شارژ — بزرگ‌ترین بستهٔ باشگاه؛ فقط لژدارهای سطح ۵۰",
+    price: 88, rarity: "legendary", tag: "سطح ۵۰", minLevel: 50, gold: 15, charge: 80, swatch: ["#a78bfa", "#2e1065"],
   },
   /* ————— v65: بخش ViP — ویژگی‌های خاص باشگاه ————— */
   {

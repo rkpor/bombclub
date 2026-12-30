@@ -304,7 +304,7 @@ export function RulesScreen() {
 
         {/* پانویس */}
         <div className="mt-4 flex items-center justify-center gap-2 text-[10px] text-white/35">
-          <span className="rounded-full bg-white/[0.06] px-2.5 py-1 font-bold" data-testid="rules-version">{t('اساسنامه · نسخهٔ ۹۱', 'Charter · v91')}</span>
+          <span className="rounded-full bg-white/[0.06] px-2.5 py-1 font-bold" data-testid="rules-version">{t('اساسنامه · نسخهٔ ۱۰۰', 'Charter · v100')}</span>
           <span>{t('آخرین به‌روزرسانی نرخ‌ها از پنل مدیریت زنده خوانده می‌شود', 'rates are read live from the admin panel')}</span>
         </div>
       </div>
