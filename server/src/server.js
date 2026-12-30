@@ -493,6 +493,30 @@ app.post('/api/bot/webhook', async (req, res) => {
 });
 
 /* نوتیف روزانه ساعت ۲۰ تهران: Netlify Scheduled Function این را صدا می‌زند */
+
+/* پیام همگانی هر ۴ ساعت: متن‌های چرخشی، فقط کاربرهای تلگرامی فعال */
+const BROADCAST_TEXTS = [
+  '💣 بمب کلاب منتظرته! یه دست بمب رویال ۱به۱ بزن 🎮',
+  '🎁 جایزه روزانه‌ت رو گرفتی؟ هر روز ۵ گلد منتظرته!',
+  '🃏 حکم و شلم با رفقا، مستقیم تو تلگرام. بیا تو بازی!',
+  '🏆 تورنمنت هر شب ساعت ۸! آماده‌ای قهرمان؟',
+  '🎯 مأموریت روزانه رو انجام بده و گلد بگیر!',
+  '👥 رفقات رو دعوت کن، هر دعوت ۵۰۰ XP برای هر دو نفر!',
+];
+app.post('/api/bot/broadcast-auto', async (req, res) => {
+  if (req.headers['x-bot-secret'] !== CONFIG.sessionSecret) return res.status(403).json({ error: 'forbidden' });
+  const hourTehran = new Date(Date.now() + 3.5 * 3600000).getUTCHours();
+  if (hourTehran < 9 || hourTehran >= 23) return res.json({ ok: true, sent: 0, skipped: 'night' });
+  const idx = Math.floor(Date.now() / (4 * 3600000)) % BROADCAST_TEXTS.length;
+  const users = db.allUsers().filter((u) => u.tgId && !u.banned && !u.notifyOptOut);
+  let sent = 0;
+  for (const u of users.slice(0, 500)) {
+    const r = await botApi('sendMessage', { chat_id: u.tgId, text: BROADCAST_TEXTS[idx], reply_markup: BOT_MENU });
+    if (r?.ok) sent += 1;
+  }
+  res.json({ ok: true, sent, text: BROADCAST_TEXTS[idx] });
+});
+
 app.post('/api/bot/notify-daily', async (req, res) => {
   if (req.headers['x-bot-secret'] !== CONFIG.sessionSecret) return res.status(403).json({ error: 'forbidden' });
   const users = db.allUsers().filter((u) => u.tgId && !u.banned && !u.notifyOptOut);
