@@ -305,9 +305,11 @@ app.get('/api/bot/support-queue', async (req, res) => {
   catch { res.json({ ok: true, items: [] }); }
 });
 app.post('/api/bot/reply', async (req, res) => {
-  if (req.headers['x-bot-secret'] !== CONFIG.sessionSecret) return res.status(403).json({ error: 'forbidden' });
   const { chat_id, text } = req.body || {};
   if (!chat_id || !text) return res.status(400).json({ error: 'bad' });
+  let allowed = false;
+  try { const items = await redisCmd(['LRANGE', 'support:queue', '0', '-1']); allowed = (items || []).some((x) => { try { return String(JSON.parse(x).from) === String(chat_id); } catch { return false; } }); } catch {}
+  if (!allowed) return res.status(403).json({ error: 'not-in-queue' });
   const r = await botApi('sendMessage', { chat_id, text: String(text).slice(0, 2000), reply_markup: BOT_MENU });
   try { await redisCmd(['DEL', 'support:queue']); } catch {}
   res.json({ ok: !!r?.ok });
