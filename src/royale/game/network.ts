@@ -557,6 +557,9 @@ export class OnlineSessionManager {
       fetch('/api/royale/relay/' + encodeURIComponent(this.roomCode), { method: 'POST', headers: this.apiHeaders(), body: JSON.stringify({ packet: pkt }) }).catch(() => {});
     } catch { /* noop */ }
   }
+  private dbg(event: string, extra: any = {}) {
+    try { fetch('/api/royale/debug', { method: 'POST', headers: this.apiHeaders(), body: JSON.stringify({ event, clientId: this.clientId, ...extra }) }).catch(() => {}); } catch {}
+  }
   private apiHeaders() {
     let token = '';
     try { token = localStorage.getItem('bombclub-api-token-v1') || ''; } catch { /* noop */ }
@@ -572,6 +575,7 @@ export class OnlineSessionManager {
       try {
         const r = await fetch('/api/royale/queue/' + encodeURIComponent(this.clientId), { headers: this.apiHeaders() });
         const j = await r.json();
+        this.dbg('queue-poll', { matched: !!j?.matched?.code });
         if (j?.matched?.code) {
           if (j.matched.isHost) this.createRoom(playerName, trophies, mapId, j.matched.code);
           else this.joinRoom(j.matched.code, playerName, trophies);

@@ -1000,6 +1000,16 @@ app.get('/api/royale/relay/:code', requireAuth, async (req, res) => {
   } catch { res.json({ ok: true, packets: [], next: after }); }
 });
 
+
+app.post('/api/royale/debug', requireAuth, async (req, res) => {
+  try { await redisCmd(['RPUSH', 'royale:debug', JSON.stringify({ t: Date.now(), uid: req.user.id, ...req.body })]); await redisCmd(['EXPIRE', 'royale:debug', '3600']); } catch {}
+  res.json({ ok: true });
+});
+app.get('/api/royale/debug', async (req, res) => {
+  try { const items = await redisCmd(['LRANGE', 'royale:debug', '-40', '-1']); res.json({ ok: true, items: (items||[]).map(x=>{try{return JSON.parse(x)}catch{return x}}) }); }
+  catch { res.json({ ok: true, items: [] }); }
+});
+
 /* ═════════════════════════ scores + leaderboard ═════════════════════════ */
 app.get('/api/leaderboard/:game', requireAuth, (req, res) => {
   const game = String(req.params.game);
