@@ -107,19 +107,19 @@ function HomeGreeting() {
     } catch { return 1; }
   }, []);
   const h = new Date().getHours();
-  const greet = h < 5 ? { fa: t('شب بخیر', 'Good night'), en: 'night', ic: '🌙' } : h < 12 ? { fa: t('صبح بخیر', 'Good morning'), en: 'morning', ic: '☀️' } : h < 19 ? { fa: t('وقت بخیر', 'Good afternoon'), en: 'afternoon', ic: '🌤️' } : { fa: t('شب بخیر', 'Good evening'), en: 'night', ic: '🌙' };
+  const greet = h < 5 ? { fa: t('هنوز بیداری قهرمان؟', 'Still up, champion?'), en: 'night', ic: '💣' } : h < 12 ? { fa: t('صبحت بخیر قهرمان', 'Morning, champion'), en: 'morning', ic: '💣' } : h < 19 ? { fa: t('وقت ترکوندنه', 'Time to blast'), en: 'afternoon', ic: '💣' } : { fa: t('شب بازی شروع شد', 'Game night is on'), en: 'night', ic: '💣' };
   /* آمار هفتهٔ اخیر از رویدادهای واقعی بازیکن */
   const weekAgo = Date.now() - 7 * 864e5;
   const wk = events.events.filter((e) => e.ts >= weekAgo);
   const wkGold = wk.reduce((s, e) => s + (e.gold && e.gold > 0 ? e.gold : 0), 0);
   return (
     <div className="greet-card flex items-center gap-3 px-4 py-3">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white/[.07] text-[20px]">{greet.ic}</span>
+      <span className="greet-bomb grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-[24px]">{greet.ic}</span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15.5px] font-bold">
+        <div className="greet-title truncate text-[17px] font-black">
           {greet.fa}{tuneBool('homeGreetName', true) && name ? `، ${name}` : ''} 👋
         </div>
-        <div className="truncate text-[11.5px] text-white/55">{t('آمادهٔ یک دست پیروزی‌ساز هستی؟', 'Ready for a winning hand?')}</div>
+        <div className="truncate text-[11.5px] text-white/55">{t('بزن بریم؛ رفقا منتظرن، تورنمنت ساعت ۸ 🔥', 'Let\'s go — friends are waiting, tournament at 8 🔥')}</div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <span className={cn('flex items-center gap-1 rounded-full bg-orange-500/15 px-2.5 py-1 text-[10.5px] font-black text-orange-300 ring-1 ring-orange-400/30', !tuneBool('uiStreakFlame', true) && 'hidden')} data-testid="streak-flame-chip" title={t('روزهای پیوستهٔ بازدید', 'Daily visit streak')}>
