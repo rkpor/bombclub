@@ -1041,7 +1041,7 @@ app.get('/api/chat/:room', requireAuth, (req, res) => {
   res.json({ ok: true, items, serverNow: now() });
 });
 
-app.post('/api/chat/:room', requireAuth, async (req, res) => { if (await isRestricted(req.user)) return res.status(403).json({ error: 'restricted', message: 'چت برای شما موقتاً خاموش است' });
+app.post('/api/chat/:room', requireAuth, async (req, res) => { if (await isRestricted(req.user)) return res.status(403).json({ error: 'restricted', message: 'بن شدی؛ ۵ دقیقه از چت محرومی' });
   if (!db.state.config.chatEnabled) return res.status(423).json({ error: 'chat-closed' });
   if (req.user.banned && req.user.banned.until > now()) return res.status(403).json({ error: 'banned' });
   const room = String(req.params.room || '').slice(0, 40);
@@ -1064,7 +1064,7 @@ app.post('/api/chat/:room', requireAuth, async (req, res) => { if (await isRestr
 
 
 /* صف حریف‌یابی بمب رویال: دو بازیکن منتظر به هم وصل می‌شوند */
-app.post('/api/royale/queue', requireAuth, async (req, res) => { if (await isRestricted(req.user)) return res.status(403).json({ error: 'restricted', message: 'بازی آنلاین برای شما موقتاً خاموش است' });
+app.post('/api/royale/queue', requireAuth, async (req, res) => { if (await isRestricted(req.user)) return res.status(403).json({ error: 'restricted', message: 'بن شدی؛ ۵ دقیقه از این بازی محرومی' });
   const clientId = String(req.body?.clientId || '').slice(0, 40);
   if (!clientId) return res.status(400).json({ error: 'bad-client' });
   db.state.royaleQueue = (db.state.royaleQueue || []).filter((q) => now() - q.at < 90_000 && q.clientId !== clientId);
