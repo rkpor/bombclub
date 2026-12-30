@@ -214,6 +214,14 @@ async function announceUpdateIfNew() {
   } catch (e) { console.error('[bot] announce failed:', e.message); }
 }
 setTimeout(announceUpdateIfNew, 3000).unref?.();
+app.post('/api/bot/announce-update', async (req, res) => {
+  if (req.headers['x-bot-secret'] !== CONFIG.sessionSecret) return res.status(403).json({ error: 'forbidden' });
+  await db.ensureLoaded();
+  db.state.lastAnnouncedVersion = null; db.save();
+  await announceUpdateIfNew();
+  const users = db.allUsers().filter((u) => u.tgId && !u.banned && !u.notifyOptOut);
+  res.json({ ok: true, version: CONFIG.version, recipients: users.length });
+});
 
 
 /* منوی ربات + webhook: /start، جایزه روزانه، دعوت، تورنمنت، پشتیبانی */
