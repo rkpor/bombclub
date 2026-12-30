@@ -55,7 +55,7 @@ export interface CryptoPack {
 }
 
 /** Top-up packs, denominated in BombGold — Toman/TRX values are derived live.
- *  Effective price per gold (with 1 MG = 25,000 T): p5 = 25,000 · p15 = 22,727 ·
+ *  Effective price per gold (with 1 B = 25,000 T): p5 = 25,000 · p15 = 22,727 ·
  *  p35 = 20,833 · p70 = 18,518 Toman — a fair, progressive discount ladder. */
 export const BOMB_PACKS: CryptoPack[] = [
   { id: "p5", bomb: 5, bonusPct: 0, tag: "شروع" },

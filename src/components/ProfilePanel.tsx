@@ -236,7 +236,7 @@ export function ProfilePanel({
                     <b>{f.title}</b>
                     <small>{tourGameTitle(f.game)} · {fmtDate(f.ts)}</small>
                   </span>
-                  <span className="pf-honor-gold" dir="ltr">+{fmtMG(f.gold)} MG</span>
+                  <span className="pf-honor-gold" dir="ltr">+{fmtMG(f.gold)} B</span>
                   {i === 0 && <span className="pf-honor-last">{t("آخرین قهرمانی", "Latest title")}</span>}
                 </div>
               ))}

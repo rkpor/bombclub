@@ -117,7 +117,7 @@ import { useApp } from "../lib/store"; /* وضعیت زندهٔ سرور (app.li
 import { api, ApiError, apiState, setApiToken, type AdminUserRow, type ServerDeposit, type TickerApiItem } from "../lib/api"; /* لایهٔ اتصال به سرور BombClub · v95: رسیدهای شارز */
 import { telegramInitData } from "../lib/telegram"; /* v95: ورود مجدد بی‌صدای تلگرام هنگام باز کردن قفل پنل */
 
-/** compact Toman display for KPI tiles: 2500 MG → «62.5M تومان» */
+/** compact Toman display for KPI tiles: 2500 B → «62.5M تومان» */
 const fmtM = (mg: number) => `${(bombToToman(mg) / 1e6).toFixed(1)}M تومان`;
 /** compact Toman display for raw Toman values */
 const fmtTomanM = (toman: number) => `${(toman / 1e6).toFixed(1)}M تومان`;
@@ -2295,7 +2295,7 @@ export function AdminPanel({
                             <i className="block h-full rounded-full bg-linear-to-r from-violet-400 to-sky-400" style={{ width: `${Math.max(8, (pr / maxPrice) * 100)}%` }} />
                           </span>
                           <b className="shrink-0 text-[11.5px] tabular-nums text-amber-200" dir="ltr">
-                            {fmtMG(pr)} MG
+                            {fmtMG(pr)} B
                           </b>
                         </div>
                       );
@@ -3334,7 +3334,7 @@ export function AdminPanel({
                     </div>
                     <div className="flex items-center justify-between border-b border-white/[0.06] py-2 text-[12px]">
                       <span className="text-white/60">صندوقچهٔ اهداءشده</span>
-                      <b className="tabular-nums text-amber-200" dir="ltr">{fmtMG(tour.chestAwarded ?? tour.chestGold)} MG</b>
+                      <b className="tabular-nums text-amber-200" dir="ltr">{fmtMG(tour.chestAwarded ?? tour.chestGold)} B</b>
                     </div>
                     <div className="flex items-center justify-between py-2 text-[12px]">
                       <span className="text-white/60">تالار افتخارات</span>
@@ -3359,7 +3359,7 @@ export function AdminPanel({
                       </div>
                       <div className="flex items-center justify-between border-b border-white/[0.06] py-2 text-[12px]">
                         <span className="text-white/60">آخرین قهرمان</span>
-                        <b>{fame[0].champion} · {fmtMG(fame[0].gold)} MG</b>
+                        <b>{fame[0].champion} · {fmtMG(fame[0].gold)} B</b>
                       </div>
                       <div className="mt-1 flex flex-col gap-1.5">
                         {fame.slice(0, 6).map((f, i) => (
@@ -3369,7 +3369,7 @@ export function AdminPanel({
                             </span>
                             <b className="text-[13px]">{f.champion}</b>
                             <small className="min-w-0 flex-1 truncate text-[10.5px] text-white/45">{f.title}</small>
-                            <em className="shrink-0 text-[12px] font-bold tabular-nums not-italic text-amber-200" dir="ltr">{fmtMG(f.gold)} MG</em>
+                            <em className="shrink-0 text-[12px] font-bold tabular-nums not-italic text-amber-200" dir="ltr">{fmtMG(f.gold)} B</em>
                             <small className="shrink-0 text-[10px] text-white/35">{fmtDate(f.ts)}</small>
                           </div>
                         ))}
@@ -3436,7 +3436,7 @@ export function AdminPanel({
                             {d.userName} · <bdi dir="ltr">{d.currency === "CARD" ? `${d.payAmount.toLocaleString("en-US")} تومان` : `${d.payAmount} TRX`}</bdi> · +{fmtMG(d.coins)} بمب گلد
                           </b>
                           <small className="mt-0.5 block truncate text-[10.5px] text-white/45">
-                            کد پیگیری: <bdi dir="ltr">{d.ref || "—"}</bdi> · {fmtDate(d.ts)}{d.userCoins !== undefined ? ` · موجودی فعلی: ${fmtMG(d.userCoins)} MG` : ""}
+                            کد پیگیری: <bdi dir="ltr">{d.ref || "—"}</bdi> · {fmtDate(d.ts)}{d.userCoins !== undefined ? ` · موجودی فعلی: ${fmtMG(d.userCoins)} B` : ""}
                           </small>
                         </div>
                         <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold", d.status === "pending" ? TX_STATUS.pending.cls : d.status === "approved" ? TX_STATUS.approved.cls : TX_STATUS.rejected.cls)}>
@@ -3493,7 +3493,7 @@ export function AdminPanel({
                     {/* v95: در حالت زنده فهرست واقعی کاربران سرور — دیگر لیست کهنهٔ محلی */}
                     {panelPlayers.map((p) => (
                       <option key={p.id} value={p.name}>
-                        {p.name} ({fmtMG(p.coins)} MG)
+                        {p.name} ({fmtMG(p.coins)} B)
                       </option>
                     ))}
                   </ASelect>
@@ -3561,7 +3561,7 @@ export function AdminPanel({
                     <div key={t.id} className="rounded-2xl border border-white/10 bg-black/25 p-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[10px] font-black", t.currency === "CARD" ? "bg-sky-500/15 text-sky-200 ring-1 ring-sky-400/40" : t.currency === "TRX" ? "bg-rose-500/15 text-rose-200 ring-1 ring-rose-400/40" : "bg-amber-400/15 text-amber-200 ring-1 ring-amber-300/40")}>
-                          {t.currency === "MG" ? "MG" : t.currency === "CARD" ? "کارت" : "TRX"}
+                          {t.currency === "MG" ? "B" : t.currency === "CARD" ? "کارت" : "TRX"}
                         </span>
                         <div className="min-w-0 flex-1">
                           <b className="block truncate text-[13px]">
@@ -3986,8 +3986,8 @@ export function AdminPanel({
                   <div className="mt-3 rounded-2xl bg-black/30 px-3.5 py-3">
                     <div className="text-[11px] text-white/50">پیش‌نمایش زنده روی یک قلم نمونه{sample ? ` («${sample.name}»)` : ""}:</div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] font-bold">
-                      <span className="text-white/45 line-through" dir="ltr">{fmtMG(sampleBase)} MG</span>
-                      <span className="text-amber-200" dir="ltr">{fmtMG(sampleFinal)} MG</span>
+                      <span className="text-white/45 line-through" dir="ltr">{fmtMG(sampleBase)} B</span>
+                      <span className="text-amber-200" dir="ltr">{fmtMG(sampleFinal)} B</span>
                       {admin.settings.storeDiscountPct > 0 && <em className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10.5px] font-bold not-italic text-amber-200 ring-1 ring-amber-300/40" dir="ltr">−{fmtNum(admin.settings.storeDiscountPct)}٪</em>}
                     </div>
                   </div>

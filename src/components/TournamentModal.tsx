@@ -88,7 +88,7 @@ function PrizePool({ t: tour, compact }: { t: Tournament; compact?: boolean }) {
       </span>
       <span className="tn-pool-main">
         <small>{t("صندوقچهٔ جایزه · فقط مدیر دسترسی دارد", "Prize chest · managed by the club owner")}</small>
-        <b dir="ltr">{fmtMG(tour.chestGold)} <em>MG</em></b>
+        <b dir="ltr">{fmtMG(tour.chestGold)} <em>B</em></b>
         <span className="tn-pool-items">
           {tour.chestHealth > 0 && (
             <em className="tn-pool-health">{I.bolt} {t(`${tour.chestHealth} انرژی سلامت`, `${tour.chestHealth} health energy`)}</em>
@@ -218,7 +218,7 @@ function FameStrip({ fame, playerName }: { fame: FameEntry[]; playerName: string
               <b>{f.you ? t("شما", "You") : f.champion}</b>
               <small>{f.title} · {tourGameTitle(f.game)}</small>
             </span>
-            <span className="tf-gold" dir="ltr">+{fmtMG(f.gold)} MG</span>
+            <span className="tf-gold" dir="ltr">+{fmtMG(f.gold)} B</span>
             <small className="tf-date">{fmtDate(f.ts)}</small>
           </div>
         ))}
@@ -370,7 +370,7 @@ export function TournamentModal({
             <small>{t("شروع", "Start")}</small>
             <b>{tour.status === "lobby" ? (secsLeft > 0 ? cd : t("آمادهٔ شروع", "Ready to start")) : tour.status === "live" ? t("آغاز شده", "Started") : t("پایان یافت", "Finished")}</b>
           </div>
-          <div className="tn-cell chest"><small>{t("استخر جایزه", "Prize pool")}</small><b dir="ltr">{fmtMG(tour.chestGold)} MG</b></div>
+          <div className="tn-cell chest"><small>{t("استخر جایزه", "Prize pool")}</small><b dir="ltr">{fmtMG(tour.chestGold)} B</b></div>
           {(tour.chestHealth ?? 0) > 0 && (
             <div className="tn-cell health"><small>{t("انرژی سلامت", "Health")}</small><b dir="ltr">+{tour.chestHealth} ⚡</b></div>
           )}

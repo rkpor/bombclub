@@ -4,7 +4,7 @@ import type { AdminRole } from "./access";
 export type PlayerStatus = "active" | "muted" | "banned";
 export type TxStatus = "pending" | "approved" | "rejected";
 export type AdminNotifKind = "wallet" | "system" | "store" | "bug";
-/** CARD = Toman card-to-card deposit · TRX = Tron crypto · MG = manual gold charge */
+/** CARD = Toman card-to-card deposit · TRX = Tron crypto · B = manual gold charge */
 export type TxCurrency = "CARD" | "TRX" | "MG";
 
 export interface AdminPlayer {
@@ -26,7 +26,7 @@ export interface AdminTx {
   id: string;
   player: string;
   currency: TxCurrency;
-  /** paid amount: Toman for CARD, TRX for TRX, BombGold for MG */
+  /** paid amount: Toman for CARD, TRX for TRX, BombGold for B */
   payAmount: number;
   coins: number;
   status: TxStatus;

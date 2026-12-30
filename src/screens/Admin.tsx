@@ -96,7 +96,7 @@ export function AdminScreen() {
           onChargeLocal={(playerName, amount) => {
             /* v38: کسر دستی هم پشتیبانی می‌شود — مبلغ منفی با کف صفر */
             app.updateClub((c) => ({ ...c, coins: Math.max(0, c.coins + amount) }));
-            app.showToast(`${playerName}: ${amount >= 0 ? "+" : "−"}${Math.abs(amount)} MG`);
+            app.showToast(`${playerName}: ${amount >= 0 ? "+" : "−"}${Math.abs(amount)} B`);
           }}
           /* v38: هر پیام ادمین به‌صورت نوتیف واقعی به صندوق بازیکن می‌رود */
           onBroadcastNotif={(title, body) => {
@@ -146,5 +146,5 @@ export function AdminScreen() {
 
 const fmtShort = (gold: number, itemIds: string[]): string => {
   const items = itemIds.map((id) => itemById(id)?.name ?? '').filter(Boolean).join(' + ');
-  return `${gold > 0 ? `${gold} MG` : ''}${items ? (gold > 0 ? ' + ' : '') + items : ''}` || '—';
+  return `${gold > 0 ? `${gold} B` : ''}${items ? (gold > 0 ? ' + ' : '') + items : ''}` || '—';
 };

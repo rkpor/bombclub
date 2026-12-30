@@ -289,7 +289,7 @@ export function WalletModal({
               }}
             >
               {pk.tag && <span className="pack-tag">{pk.tag}</span>}
-              <b className="pack-crypto" dir="ltr">{fmtMG(pk.bomb)} MG</b>
+              <b className="pack-crypto" dir="ltr">{fmtMG(pk.bomb)} B</b>
               <span className="pack-coins" dir="ltr">دریافت +{fmtMG(pk.bombTotal)} بمب گلد</span>
               <small className="pack-price" dir="ltr">پرداخت: {fmtToman(bombToToman(pk.bomb))}</small>
               <small className="pack-price trx" dir="ltr">≈ {fmtTrx(tomanToTrx(bombToToman(pk.bomb)))}</small>

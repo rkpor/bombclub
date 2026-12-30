@@ -186,7 +186,7 @@ export function WalletTab() {
             <span className="text-[36px] font-black tabular-nums" dir="ltr" data-testid="wallet-balance">
               {hidden ? '••••••' : fmtMG(app.balance)}
             </span>
-            <span className="text-[13px] font-bold text-amber-300">MG</span>
+            <span className="text-[13px] font-bold text-amber-300">B</span>
           </div>
           <div className="relative mt-1 text-[12px] text-white/55" dir="ltr">
             ≈ {hidden ? '•••' : fmtNum(bombToToman(app.balance))} {t('تومان', 'Toman')}
@@ -212,12 +212,12 @@ export function WalletTab() {
               <WalletIcon size={17} className="text-amber-300" />
               {t('شارژ کیف پول', 'Top up')}
             </div>
-            <span className="text-[11.5px] text-white/45">1 MG = {fmtNum(app.admin.settings.bombGoldToman)} {t('تومان', 'Toman')}</span>
+            <span className="text-[11.5px] text-white/45">1 B = {fmtNum(app.admin.settings.bombGoldToman)} {t('تومان', 'Toman')}</span>
           </div>
           <div className="mt-3 flex gap-1.5">
             {BOMB_CHIPS.map((p) => (
               <button key={p} onClick={() => depositFlow(p)} className="mg-chip h-9 flex-1 rounded-full bg-white/[0.06] text-[12px] font-semibold text-white/85 transition active:scale-95" dir="ltr">
-                {digits(p)} MG
+                {digits(p)} B
               </button>
             ))}
           </div>
@@ -276,7 +276,7 @@ export function WalletTab() {
                     {meta.sign}
                     {fmtMG(tx.amount)}
                   </div>
-                  <div className="text-[10.5px] text-white/40">MG</div>
+                  <div className="text-[10.5px] text-white/40">B</div>
                 </div>
               </motion.div>
             );
@@ -285,7 +285,7 @@ export function WalletTab() {
 
         <div className="mt-4 flex items-center gap-2 rounded-[20px] border border-white/[0.07] bg-white/[0.03] px-4 py-3 text-[12.5px] text-white/55">
           <Bot size={16} className="shrink-0 text-emerald-300" />
-          {t('هر برد آفلاین ۰.۰۱ بمب گلد جایزه دارد و صندوق‌های مسیر گنجینه هم بمب گلد می‌دهند', 'Each offline win pays 0.01 MG and the daily treasure chests grant BombGold too')}
+          {t('هر برد آفلاین ۰.۰۱ بمب گلد جایزه دارد و صندوق‌های مسیر گنجینه هم بمب گلد می‌دهند', 'Each offline win pays 0.01 B and the daily treasure chests grant BombGold too')}
         </div>
 
       {topUp && (

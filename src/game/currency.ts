@@ -61,5 +61,5 @@ export function fmtTrx(trx: number): string {
   return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} TRX`;
 }
 
-/** Suggested BombGold amounts for the top-up calculator chips (3.5 MG = ارزان‌ترین قلم فروشگاه). */
+/** Suggested BombGold amounts for the top-up calculator chips (3.5 B = ارزان‌ترین قلم فروشگاه). */
 export const BOMB_CHIPS = [5, 15, 35, 70, 120, 250];

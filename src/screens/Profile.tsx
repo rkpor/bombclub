@@ -645,7 +645,7 @@ function GeneralTab() {
       {/* ————— v52: کپی کارت پروفایل — خلاصهٔ بازیکن برای اشتراک‌گذاری ————— */}
       <button
         onClick={() => {
-          const summary = `${app.name || app.user.username} — ${t('سطح', 'Level')} ${level.level} (${level.rank}) · ${fmtMG(app.club.coins)} MG · ${st.wins} ${t('برد', 'wins')} · ${digits(String(myFollowers))} ${t('دنبال‌کننده', 'followers')} · ${t('عضو از', 'since')} ${sinceLabel}`;
+          const summary = `${app.name || app.user.username} — ${t('سطح', 'Level')} ${level.level} (${level.rank}) · ${fmtMG(app.club.coins)} B · ${st.wins} ${t('برد', 'wins')} · ${digits(String(myFollowers))} ${t('دنبال‌کننده', 'followers')} · ${t('عضو از', 'since')} ${sinceLabel}`;
           navigator.clipboard?.writeText(summary).then(
             () => app.showToast(t('کارت پروفایل کپی شد — هرجا خواستی بچسبان ✨', 'Profile card copied — paste it anywhere ✨'), 'success'),
             () => app.showToast(t('کپی ممکن نشد', 'Could not copy'), 'error'),
@@ -872,7 +872,7 @@ function FramePicker() {
           const price = AVA_FRAME_STORE_ITEMS.find((i) => i.id === `avaframe-${id}`)?.price ?? 0;
           const chip = has
             ? { label: t('دارایی', 'Owned'), cls: 'bg-emerald-400/15 text-emerald-200' }
-            : { label: `${digits(price)} ${t('بمب گلد', 'MG')}`, cls: 'bg-amber-400/15 text-amber-200' };
+            : { label: `${digits(price)} ${t('بمب گلد', 'B')}`, cls: 'bg-amber-400/15 text-amber-200' };
           const activeTone = id === 'champion' ? 'bg-amber-400/10 ring-amber-300/60' : 'bg-violet-400/10 ring-violet-300/60';
           const dotTone = id === 'champion' ? 'bg-amber-500' : 'bg-violet-500';
           return (
@@ -2411,7 +2411,7 @@ function MyHonorsCard() {
                 {isFa ? f.fa : f.en}
               </span>
               {!owned && f.price > 0 && (
-                <span className="absolute bottom-1 start-1 rounded-full bg-amber-400/15 px-1.5 text-[8px] font-black text-amber-200">{digits(f.price)} {t('بمب گلد', 'MG')}</span>
+                <span className="absolute bottom-1 start-1 rounded-full bg-amber-400/15 px-1.5 text-[8px] font-black text-amber-200">{digits(f.price)} {t('بمب گلد', 'B')}</span>
               )}
               {on && <span className="absolute end-1 top-1 grid h-4 w-4 place-items-center rounded-full bg-emerald-400 text-[9px] text-black"><Check size={10} /></span>}
               {!owned && <Lock size={9} className="absolute end-1 top-1 text-white/30" />}

@@ -305,7 +305,7 @@ function PackPreview({ item }: { item: StoreItem }) {
           <i key={i} className={i < Math.min(8, Math.max(2, Math.round((charge / 80) * 8))) ? "on" : "off"} />
         ))}
       </span>
-      <b className="stph-count" dir="ltr">+{gold}MG +{charge}⚡</b>
+      <b className="stph-count" dir="ltr">+{gold}B +{charge}⚡</b>
     </div>
   );
 }
