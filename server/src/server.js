@@ -293,6 +293,12 @@ const BOT_MENU = { inline_keyboard: [
   [{ text: '🎟 کد هدیه', callback_data: 'promo' }, { text: '⭐ خرید با استارز', callback_data: 'stars' }],
   [{ text: '📖 راهنما و قوانین', callback_data: 'help' }, { text: '🛟 پشتیبانی', callback_data: 'support' }],
 ] };
+
+app.get('/api/bot/log', async (req, res) => {
+  try { const items = await redisCmd(['LRANGE', 'bot:log', '-20', '-1']); res.json({ ok: true, items: (items||[]).map(x=>{try{return JSON.parse(x)}catch{return x}}) }); }
+  catch { res.json({ ok: true, items: [] }); }
+});
+
 app.post('/api/bot/webhook', async (req, res) => {
   try {
     const _m = req.body?.message;
