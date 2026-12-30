@@ -77,6 +77,7 @@ export interface BootstrapResp {
   /** v93: دنبال‌کردن واقعی — منبع حقیقت، سرور */
   socialFollow: ApiFollowView;
   serverAdminId: string;
+  mission?: { date: string; type: 'win' | 'play'; target: number; reward: number; title: string; progress: number; claimed: boolean };
   /** v96: نسخهٔ سرور — اگر با نسخهٔ بوت فرق کند، کلاینت درجا ریلود می‌کند */
   version?: string;
   /** v96: شمارهٔ بازنگری دیتابیس سرور */
@@ -254,6 +255,7 @@ interface ApiAuthTelegram {
   token: string;
   me: ApiMe;
   serverAdminId: string;
+  mission?: { date: string; type: 'win' | 'play'; target: number; reward: number; title: string; progress: number; claimed: boolean };
 }
 interface ApiAuthLocal {
   ok: true;

@@ -584,6 +584,39 @@ app.post('/api/auth/local', (req, res) => {
   res.json({ ok: true, token, me: publicMe(user) });
 });
 
+
+/* مأموریت روزانه رندوم: هر روز یک چالش، جایزه گلد خودکار */
+const MISSIONS = [
+  { type: 'win', target: 3, reward: 3, title: '۳ بازی آنلاین ببر' },
+  { type: 'win', target: 2, reward: 2, title: '۲ بازی آنلاین ببر' },
+  { type: 'play', target: 5, reward: 2, title: '۵ بازی آنلاین بازی کن' },
+  { type: 'win', target: 5, reward: 5, title: '۵ بازی آنلاین ببر' },
+  { type: 'play', target: 3, reward: 1, title: '۳ بازی آنلاین بازی کن' },
+  { type: 'win', target: 1, reward: 1, title: '۱ بازی آنلاین ببر' },
+  { type: 'play', target: 10, reward: 4, title: '۱۰ بازی آنلاین بازی کن' },
+];
+function missionToday() {
+  const d = new Date(Date.now() + 3.5 * 3600_000).toISOString().slice(0, 10);
+  let h = 0; for (const c of d) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return { date: d, ...MISSIONS[h % MISSIONS.length] };
+}
+function missionView(u) {
+  const m = missionToday();
+  const st = u.mission && u.mission.date === m.date ? u.mission : { date: m.date, progress: 0, claimed: false };
+  return { ...m, progress: Math.min(st.progress || 0, m.target), claimed: !!st.claimed };
+}
+function missionProgress(u, result) {
+  const m = missionToday();
+  if (!u.mission || u.mission.date !== m.date) u.mission = { date: m.date, progress: 0, claimed: false };
+  if (u.mission.claimed) return missionView(u);
+  if (m.type === 'play' || (m.type === 'win' && result === 'win')) u.mission.progress = (u.mission.progress || 0) + 1;
+  if (u.mission.progress >= m.target) {
+    u.mission.claimed = true;
+    u.coins = Math.round(((u.coins || 0) + m.reward) * 100) / 100;
+  }
+  return missionView(u);
+}
+
 /* ═════════════════════════ club bootstrap ═════════════════════════ */
 app.get('/api/club/bootstrap', requireAuth, (req, res) => {
   const users = db.allUsers();
@@ -612,6 +645,7 @@ app.get('/api/club/bootstrap', requireAuth, (req, res) => {
     buddies: buddyView(req.user.id),
     socialFollow: followView(req.user.id),
     serverAdminId: CONFIG.adminId,
+    mission: missionView(req.user),
     /* v96: نسخهٔ سرور + شمارهٔ بازنگری — کلاینت با تغییر نسخه درجا ریلود می‌کند */
     version: CONFIG.version,
     rev: db.rev,
@@ -931,9 +965,10 @@ app.post('/api/scores', requireAuth, (req, res) => {
   }
   /* v96: سکه/XP دیگر این‌جا اعطا نمی‌شود — پیشرفت واقعی با دلتای اقتصادی
      ‎POST /api/economy‎ (از خود کلاینت) به همین دیتابیس می‌رسد و دو-شمارش ریشه‌کن می‌شود */
+  const mission = missionProgress(req.user, result);
   db.upsertUser(req.user);
   const rank = leaderboardFor(game, 100).findIndex((r) => r.id === req.user.id) + 1;
-  res.json({ ok: true, me: publicMe(req.user), rank: rank > 0 ? rank : null });
+  res.json({ ok: true, me: publicMe(req.user), rank: rank > 0 ? rank : null, mission });
 });
 
 /* ═════════════════════════ shop (فروشگاه واقعی) ═════════════════════════ */

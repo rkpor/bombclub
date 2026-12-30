@@ -132,6 +132,7 @@ export interface AppApi {
   live: boolean;
   /** v92: کاربران واقعی سرور (۲۴ ساعت اخیر) — برای رستروم‌ها، چت و هدیه‌ها؛ آفلاین خالی؛ v93: با آمار واقعی */
   serverUsers: ServerUserLite[];
+  mission: { date: string; type: 'win' | 'play'; target: number; reward: number; title: string; progress: number; claimed: boolean } | null;
   /** v92: ثبت نتیجهٔ بازی روی سرور واقعی (رنک/سکه) — در حالت آفلاین بی‌اثر */
   submitScore: (game: 'hokm' | 'spades' | 'shelem' | 'backgammon' | 'football' | 'paintball', result: 'win' | 'loss' | 'draw', score: number) => void;
   login: (name?: string) => void;
@@ -316,6 +317,7 @@ export function AppProvider({
   const [live, setLive] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const [serverUsers, setServerUsers] = useState<ServerUserLite[]>([]);
+  const [mission, setMission] = useState<{ date: string; type: 'win' | 'play'; target: number; reward: number; title: string; progress: number; claimed: boolean } | null>(null);
   const [events, setEventsState] = useState<EventsJournal>(() => loadEvents());
   const [notifs, setNotifs] = useState<Notif[]>(INITIAL_NOTIFS);
   const [tourRoundIntent, setTourRoundIntent] = useState(0);
@@ -1001,6 +1003,7 @@ export function AppProvider({
         }
         noteServerRev(b.rev || 0);
         setServerUsers(b.users || []);
+        if (b.mission) setMission(b.mission);
         /* v93: رجیستری آمار واقعی — لول/برد/دنبال‌کنندهٔ همه از سرور */
         setRealUsersIndex(b.users || []);
         /* v98: پیکربندی مدیریتی سرور → همهٔ دستگاه‌ها — کلیدهای خاموش/روشن (بازی‌های آفلاین،
@@ -1337,6 +1340,7 @@ export function AppProvider({
     online,
     live,
     serverUsers,
+    mission,
     submitScore,
     login: (nm) => {
       if (nm) setName(nm);

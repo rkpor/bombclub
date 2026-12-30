@@ -27,6 +27,7 @@ export function HomeScreen() {
       <TopBar />
       <div className="home-stagger space-y-3">
         <HomeGreeting />
+        <DailyMission />
         <MaintenanceBanner />
         <AnnouncementBanner />
         {tuneBool('homeOnlineChip', true) && <ChampionsTicker />}
@@ -91,6 +92,31 @@ function HomeWidgetRow({ full }: { full: boolean }) {
 }
 
 /* ————— v68: سلام روز + زنجیرهٔ روزانه + آمار هفته — خانه حالا صبح/عصر را می‌داند ————— */
+
+function DailyMission() {
+  const { mission, navigate } = useApp();
+  const { t, digits } = useLang();
+  if (!mission) return null;
+  const pct = Math.min(100, Math.round((mission.progress / mission.target) * 100));
+  return (
+    <button onClick={() => navigate('live')} className="mission-card flex w-full items-center gap-3 px-4 py-3 text-start transition active:scale-[.99]">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-amber-400/20 text-[22px]">🎯</span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center justify-between gap-2">
+          <b className="truncate text-[14px] font-black">{t('مأموریت امروز', "Today's mission")}: {mission.title}</b>
+          <b className="shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-[11px] font-black text-amber-300">+{digits(String(mission.reward))} B</b>
+        </span>
+        <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-white/10">
+          <span className="block h-full rounded-full bg-gradient-to-l from-amber-300 to-orange-500 transition-all" style={{ width: `${pct}%` }} />
+        </span>
+        <span className="mt-1 block text-[11px] font-bold text-white/55">
+          {mission.claimed ? t('✅ انجام شد! جایزه به حسابت اومد', '✅ Done! Reward credited') : `${digits(String(mission.progress))} / ${digits(String(mission.target))} · ${t('بزن بریم بازی آنلاین', 'Tap to play online')}`}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 function HomeGreeting() {
   const { name, events } = useApp();
   const { t, num, digits } = useLang();
