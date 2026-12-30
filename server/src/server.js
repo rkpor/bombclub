@@ -35,6 +35,29 @@ app.use('/api', async (req, res, next) => {
 });
 
 
+
+/* ضد حمله: محدودیت نرخ هر IP + مسدودسازی خودکار IP مهاجم (در Redis) */
+app.use('/api', async (req, res, next) => {
+  try {
+    const ip = String(req.headers['x-nf-client-connection-ip'] || req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
+    req.clientIp = ip;
+    if (ip !== 'unknown') {
+      const blocked = await redisCmd(['GET', `blocked:${ip}`]);
+      if (blocked) return res.status(403).json({ error: 'blocked' });
+      const key = `rate:${ip}:${Math.floor(Date.now() / 60000)}`;
+      const count = await redisCmd(['INCR', key]);
+      if (count === 1) await redisCmd(['EXPIRE', key, '120']);
+      const limit = req.path.includes('/auth/') ? 30 : 300;
+      if (count > limit) {
+        await redisCmd(['SET', `blocked:${ip}`, String(Date.now()), 'EX', '3600']);
+        if (CONFIG.adminId) botApi('sendMessage', { chat_id: CONFIG.adminId, text: `🚨 حمله احتمالی دفع شد\nIP ${ip} به‌خاطر درخواست بیش از حد، ۱ ساعت مسدود شد.` }).catch(() => {});
+        return res.status(429).json({ error: 'rate-limited' });
+      }
+    }
+  } catch {}
+  next();
+});
+
 /* هدرهای امنیتی پایه */
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
