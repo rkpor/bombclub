@@ -946,8 +946,8 @@ app.post('/api/royale/queue', requireAuth, (req, res) => {
   const entry = { clientId, userId: req.user.id, name: cleanText(req.body?.name, 24) || req.user.name, trophies: Number(req.body?.trophies) || 0, mapId: String(req.body?.mapId || 'normal'), at: now(), matched: null };
   if (other) {
     const code = 'BC-' + Math.floor(1000 + Math.random() * 9000);
-    other.matched = { code, isHost: true, opponent: { name: entry.name, trophies: entry.trophies } };
-    entry.matched = { code, isHost: false, opponent: { name: other.name, trophies: other.trophies } };
+    other.matched = { code, isHost: true, opponentClientId: entry.clientId, opponent: { name: entry.name, trophies: entry.trophies } };
+    entry.matched = { code, isHost: false, opponentClientId: other.clientId, opponent: { name: other.name, trophies: other.trophies } };
   }
   db.state.royaleQueue.push(entry);
   db.save();
@@ -957,6 +957,10 @@ app.get('/api/royale/queue/:clientId', requireAuth, (req, res) => {
   const q = (db.state.royaleQueue || []).find((x) => x.clientId === req.params.clientId);
   if (!q) return res.json({ ok: true, matched: null, gone: true });
   q.at = now();
+  if (!q.matched) {
+    const rev = (db.state.royaleQueue || []).find((x) => x.matched && x.matched.opponentClientId === q.clientId);
+    if (rev) q.matched = { code: rev.matched.code, isHost: !rev.matched.isHost, opponentClientId: rev.clientId, opponent: { name: rev.name, trophies: rev.trophies } };
+  }
   res.json({ ok: true, matched: q.matched });
 });
 app.post('/api/royale/queue/cancel', requireAuth, (req, res) => {
