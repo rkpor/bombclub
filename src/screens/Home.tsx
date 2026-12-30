@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
-import { Bot, Eye, ScrollText, Sparkles, Trophy, WifiOff, Zap } from 'lucide-react';
+import { Bomb, Bot, Coins, Eye, Flame, ScrollText, Sparkles, Target, Trophy, WifiOff, Zap } from 'lucide-react';
 import { useApp } from '@/lib/store';
 import { sfx } from '@/game/sound';
 import { useSupportThreadOf } from '@/game/support';
@@ -100,11 +100,11 @@ function DailyMission() {
   const pct = Math.min(100, Math.round((mission.progress / mission.target) * 100));
   return (
     <button onClick={() => navigate('live')} className="mission-card flex w-full items-center gap-3 px-4 py-3 text-start transition active:scale-[.99]">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-amber-400/20 text-[22px]">🎯</span>
+      <span className="mission-icon grid h-12 w-12 shrink-0 place-items-center rounded-2xl"><Target size={26} strokeWidth={2.4} /></span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-2">
           <b className="truncate text-[14px] font-black">{t('مأموریت امروز', "Today's mission")}: {mission.title}</b>
-          <b className="shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-[11px] font-black text-amber-300">+{digits(String(mission.reward))} B</b>
+          <b className="flex shrink-0 items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[11px] font-black text-amber-300"><Coins size={13} />+{digits(String(mission.reward))} B</b>
         </span>
         <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-white/10">
           <span className="block h-full rounded-full bg-gradient-to-l from-amber-300 to-orange-500 transition-all" style={{ width: `${pct}%` }} />
@@ -140,7 +140,7 @@ function HomeGreeting() {
   const wkGold = wk.reduce((s, e) => s + (e.gold && e.gold > 0 ? e.gold : 0), 0);
   return (
     <div className="greet-card flex items-center gap-3 px-4 py-3">
-      <span className="greet-bomb grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-[24px]">{greet.ic}</span>
+      <span className="greet-bomb grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-white"><Bomb size={27} strokeWidth={2.2} /></span>
       <div className="min-w-0 flex-1">
         <div className="greet-title truncate text-[17px] font-black">
           {greet.fa}{tuneBool('homeGreetName', true) && name ? `، ${name}` : ''} 👋
@@ -149,7 +149,7 @@ function HomeGreeting() {
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <span className={cn('flex items-center gap-1 rounded-full bg-orange-500/15 px-2.5 py-1 text-[10.5px] font-black text-orange-300 ring-1 ring-orange-400/30', !tuneBool('uiStreakFlame', true) && 'hidden')} data-testid="streak-flame-chip" title={t('روزهای پیوستهٔ بازدید', 'Daily visit streak')}>
-          <span className="streak-flame">🔥</span>
+          <Flame size={13} className="streak-flame" />
           <span className="tabular-nums" dir="ltr">{digits(String(streak))}</span>
           {t('روز', 'day')}
         </span>
