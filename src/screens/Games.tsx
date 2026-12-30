@@ -57,7 +57,7 @@ export function GamesScreen() {
     return !s || g.name.fa.includes(s) || g.name.en.toLowerCase().includes(s);
   });
   const featured = CATALOG[0];
-  const globalOff = admin.settings.maintenance;
+  const globalOff = admin.settings.maintenance && !app.isAdmin;
   /* v98: کلید خاموش/روشن بازی‌های آفلاین — از صفحهٔ بازی‌ها (مدیریت) و پنل مدیریت */
   const offlineOff = admin.settings.offlineGamesOff === true;
   const toggleOfflineGames = () => {

@@ -145,7 +145,7 @@ export interface AppApi {
   admin: AdminState;
   updateAdmin: (next: AdminState) => void;
   /** v98: هم‌گام‌سازی کلیدهای پیکربندی مدیریتی با سرور (best-effort) — از هر مسیر مدیریتی */
-  pushAdminConfig: (patch: { offlineGamesOff?: boolean; tickerEnabled?: boolean; shopOpen?: boolean; chatEnabled?: boolean }) => void;
+  pushAdminConfig: (patch: { offlineGamesOff?: boolean; tickerEnabled?: boolean; shopOpen?: boolean; chatEnabled?: boolean; maintenance?: boolean; gameMaintenanceJson?: string }) => void;
   tour: Tournament | null;
   setTour: (t: Tournament | null) => void;
   ticket: TourTicket | null;
@@ -714,11 +714,14 @@ export function AppProvider({
   const updateAdmin = useCallback((next: AdminState) => {
     setAdmin(next);
     saveAdmin(next);
+    try {
+      if (apiState.token) apiClient.adminSetConfig({ maintenance: next.settings.maintenance === true, gameMaintenanceJson: JSON.stringify(next.settings.gameMaintenance || {}) }).catch(() => {});
+    } catch {}
   }, []);
   /* ————— v98: push پیکربندی مدیریتی به سرور — فقط دستگاه مالکِ تأییدشده و با نشست زنده —————
      بهترین‌تلاش و بی‌صدا در خطا؛ از صفحهٔ بازی‌ها و پنل مدیریت هر دو همین مسیر را دارند */
   const pushAdminConfig = useCallback(
-    (patch: { offlineGamesOff?: boolean; tickerEnabled?: boolean; shopOpen?: boolean; chatEnabled?: boolean }) => {
+    (patch: { offlineGamesOff?: boolean; tickerEnabled?: boolean; shopOpen?: boolean; chatEnabled?: boolean; maintenance?: boolean; gameMaintenanceJson?: string }) => {
       if (!live || !apiState.token || !serverVerified) return;
       apiClient.adminSetConfig(patch).catch(() => { /* بی‌صدا — بهترین‌تلاش */ });
     },
@@ -1019,8 +1022,10 @@ export function AppProvider({
               tickerEnabled: c.tickerEnabled !== false,
               storeEnabled: c.shopOpen !== false,
               clubChatEnabled: c.chatEnabled !== false,
+              maintenance: c.maintenance === true,
+              gameMaintenance: (() => { try { return JSON.parse(c.gameMaintenanceJson || '{}'); } catch { return s.gameMaintenance; } })(),
             };
-            if (next.offlineGamesOff === s.offlineGamesOff && next.tickerEnabled === s.tickerEnabled && next.storeEnabled === s.storeEnabled && next.clubChatEnabled === s.clubChatEnabled) return prev;
+            if (next.offlineGamesOff === s.offlineGamesOff && next.tickerEnabled === s.tickerEnabled && next.storeEnabled === s.storeEnabled && next.clubChatEnabled === s.clubChatEnabled && next.maintenance === s.maintenance && JSON.stringify(next.gameMaintenance) === JSON.stringify(s.gameMaintenance)) return prev;
             saveAdmin({ ...prev, settings: next });
             return { ...prev, settings: next };
           });
@@ -1198,6 +1203,7 @@ export function AppProvider({
 
   const sectionEnabled = useCallback(
     (id: string) => {
+      if (role === 'admin') return true; /* مدیر از حالت تعمیر رد می‌شود */
       const s = admin.settings;
       /* master switch: every section off (حالت تعمیر کل سایت) */
       if (s.maintenance) return false;
@@ -1206,7 +1212,7 @@ export function AppProvider({
       /* per-section switches: true = خاموش (under maintenance) */
       return !s.gameMaintenance?.[id];
     },
-    [admin],
+    [admin, role],
   );
 
   const user: User = useMemo(

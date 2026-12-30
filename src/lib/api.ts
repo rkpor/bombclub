@@ -67,7 +67,7 @@ export interface BootstrapResp {
   me: ApiMe;
   online: number;
   userCount: number;
-  config: { tickerEnabled: boolean; shopOpen: boolean; chatEnabled: boolean; roomsEnabled: boolean; vipPriceCoins: number; coinPerWin: number; coinPerDraw: number; offlineGamesOff: boolean; notifResetAt?: number; welcomeNotifAt?: number };
+  config: { tickerEnabled: boolean; shopOpen: boolean; chatEnabled: boolean; roomsEnabled: boolean; vipPriceCoins: number; coinPerWin: number; coinPerDraw: number; offlineGamesOff: boolean; maintenance?: boolean; gameMaintenanceJson?: string; notifResetAt?: number; welcomeNotifAt?: number };
   ticker: TickerApiItem[];
   leaderboards: Record<string, { id: string; name: string; photo: string; rating: number; wins: number; losses: number }[]>;
   /** v92: کاربران واقعی سرور (۲۴ ساعت اخیر) — برای رستروم‌ها و چت؛ v93: با آمار واقعی کامل */

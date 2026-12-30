@@ -23,6 +23,8 @@ const DEFAULT_CONFIG = {
      هر تغییر با SSE به همهٔ دستگاه‌های متصل push می‌شود */
   notifResetAt: 0,
   welcomeNotifAt: 0,
+  maintenance: false,
+  gameMaintenanceJson: '{}',
 };
 
 function emptyState() {
