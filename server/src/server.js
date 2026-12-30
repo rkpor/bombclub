@@ -767,7 +767,7 @@ app.get('/api/me', requireAuth, (req, res) => {
 app.post('/api/economy', requireAuth, (req, res) => {
   if (rateLimited(`eco:${req.user.id}`, 900)) return res.status(429).json({ error: 'slow-down' });
   const clamp = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
-  const dCoins = clamp(Number(req.body?.coins), -5000, 5000);
+  const dCoins = clamp(Number(req.body?.coins), -5000, 0); /* ضد تقلب: گلد از کلاینت زیاد نمی‌شود، فقط خرید/مأموریت/جایزه سروری */
   const dXp = clamp(Number(req.body?.xp), -400, 400);
   const u = req.user;
   if (dCoins !== 0) u.coins = Math.max(0, Math.round((u.coins + dCoins) * 100) / 100);
