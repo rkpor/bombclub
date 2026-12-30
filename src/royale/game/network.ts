@@ -98,6 +98,10 @@ const PEER_CONFIG = {
       { urls: 'stun:stun1.l.google.com:19302' },
       { urls: 'stun:stun2.l.google.com:19302' },
       { urls: 'stun:stun.cloudflare.com:3478' },
+      // TURN relay for mobile/CGNAT networks where direct P2P fails
+      { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
     ],
   },
   debug: 0,
@@ -206,7 +210,7 @@ export class OnlineSessionManager {
     }
   }
 
-  public createRoom(playerName: string, trophies: number, mapId: MapId) {
+  public createRoom(playerName: string, trophies: number, mapId: MapId, fixedCode?: string) {
     this.disconnect();
     this.localName = playerName;
     this.localTrophies = trophies;
@@ -214,7 +218,7 @@ export class OnlineSessionManager {
     this.isHost = true;
     this.destroyedOrLeft = false;
     this.peerConnected = false;
-    this.roomCode = generateRoomCode();
+    this.roomCode = fixedCode ? normalizeCode(fixedCode) : generateRoomCode();
 
     const cleanId = PEER_PREFIX + this.roomCode.replace('BC-', '');
     this.setStatus('creating');
@@ -296,7 +300,7 @@ export class OnlineSessionManager {
       if (!this.peerConnected && this.status === 'connecting') {
         this.setStatus('error', 'room_not_found');
       }
-    }, 15000);
+    }, 30000);
 
     // 1. Same-browser instant BroadcastChannel connection (with periodic re-hello for reliability!)
     this.setupBroadcastChannel(cleanId);
@@ -511,7 +515,54 @@ export class OnlineSessionManager {
     this.sendPacket({ type: 'rematch', senderId: this.clientId });
   }
 
+
+  private queueTimer: number | null = null;
+  private apiHeaders() {
+    let token = '';
+    try { token = localStorage.getItem('bombclub-api-token-v1') || ''; } catch { /* noop */ }
+    return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  }
+  /** حریف‌یابی واقعی از صف سرور؛ وقتی حریف پیدا شد اتاق P2P ساخته/وارد می‌شود */
+  public async findMatch(playerName: string, trophies: number, mapId: MapId) {
+    this.disconnect();
+    this.destroyedOrLeft = false;
+    this.localName = playerName; this.localTrophies = trophies; this.localMapId = mapId;
+    const started = Date.now();
+    const check = async (): Promise<boolean> => {
+      try {
+        const r = await fetch('/api/royale/queue/' + encodeURIComponent(this.clientId), { headers: this.apiHeaders() });
+        const j = await r.json();
+        if (j?.matched?.code) {
+          if (j.matched.isHost) this.createRoom(playerName, trophies, mapId, j.matched.code);
+          else this.joinRoom(j.matched.code, playerName, trophies);
+          return true;
+        }
+      } catch { /* retry */ }
+      return false;
+    };
+    try {
+      const r = await fetch('/api/royale/queue', { method: 'POST', headers: this.apiHeaders(), body: JSON.stringify({ clientId: this.clientId, name: playerName, trophies, mapId }) });
+      const j = await r.json();
+      if (j?.matched?.code) {
+        if (j.matched.isHost) this.createRoom(playerName, trophies, mapId, j.matched.code);
+        else this.joinRoom(j.matched.code, playerName, trophies);
+        return;
+      }
+    } catch { /* poll below */ }
+    const poll = async () => {
+      if (this.destroyedOrLeft || Date.now() - started > 65_000) return;
+      if (await check()) return;
+      this.queueTimer = window.setTimeout(poll, 2000);
+    };
+    this.queueTimer = window.setTimeout(poll, 2000);
+  }
+  public cancelQueue() {
+    if (this.queueTimer !== null) { window.clearTimeout(this.queueTimer); this.queueTimer = null; }
+    try { fetch('/api/royale/queue/cancel', { method: 'POST', headers: this.apiHeaders(), body: JSON.stringify({ clientId: this.clientId }) }).catch(() => {}); } catch { /* noop */ }
+  }
+
   public disconnect() {
+    this.cancelQueue();
     this.destroyedOrLeft = true;
     if (this.peerConnected) {
       this.sendPacket({ type: 'leave', senderId: this.clientId });

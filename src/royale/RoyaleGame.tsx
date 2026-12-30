@@ -955,6 +955,7 @@ export function RoyaleGame({
             netRef.current?.createRoom(profile.name, profile.trophies, effectiveMapId)
           }
           onJoinP2pRoom={(code) => netRef.current?.joinRoom(code, profile.name, profile.trophies)}
+          onRankedSearch={() => netRef.current?.findMatch(profile.name, profile.trophies, effectiveMapId)}
           onCancelP2p={() => netRef.current?.disconnect()}
           onClose={() => setShowOnlineLobby(false)}
         />

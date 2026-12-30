@@ -42,6 +42,7 @@ interface OnlineLobbyModalProps {
   onUpdateName: (name: string) => void;
   onStartRankedMatch: (opponent: OnlineOpponentInfo, enemyDeck: CardId[]) => void;
   onCreateP2pRoom: () => void;
+  onRankedSearch?: () => void;
   onJoinP2pRoom: (code: string) => void;
   onCancelP2p: () => void;
   onClose: () => void;
@@ -60,6 +61,7 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
   onUpdateName,
   onStartRankedMatch,
   onCreateP2pRoom,
+  onRankedSearch,
   onJoinP2pRoom,
   onCancelP2p,
   onClose,
@@ -115,9 +117,11 @@ export const OnlineLobbyModal: React.FC<OnlineLobbyModalProps> = ({
     setBotOffer(false);
     setFoundMatch(null);
     setSearching(true);
+    onRankedSearch?.();
   };
   const cancelSearch = () => {
     soundEngine.playClick();
+    onCancelP2p();
     setSearching(false);
     setBotOffer(false);
     setFoundMatch(null);

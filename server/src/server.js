@@ -936,6 +936,36 @@ app.post('/api/chat/:room', requireAuth, (req, res) => {
   res.json({ ok: true, item: msg });
 });
 
+
+/* صف حریف‌یابی بمب رویال: دو بازیکن منتظر به هم وصل می‌شوند */
+app.post('/api/royale/queue', requireAuth, (req, res) => {
+  const clientId = String(req.body?.clientId || '').slice(0, 40);
+  if (!clientId) return res.status(400).json({ error: 'bad-client' });
+  db.state.royaleQueue = (db.state.royaleQueue || []).filter((q) => now() - q.at < 90_000 && q.clientId !== clientId);
+  const other = db.state.royaleQueue.find((q) => !q.matched);
+  const entry = { clientId, userId: req.user.id, name: cleanText(req.body?.name, 24) || req.user.name, trophies: Number(req.body?.trophies) || 0, mapId: String(req.body?.mapId || 'normal'), at: now(), matched: null };
+  if (other) {
+    const code = 'BC-' + Math.floor(1000 + Math.random() * 9000);
+    other.matched = { code, isHost: true, opponent: { name: entry.name, trophies: entry.trophies } };
+    entry.matched = { code, isHost: false, opponent: { name: other.name, trophies: other.trophies } };
+  }
+  db.state.royaleQueue.push(entry);
+  db.save();
+  res.json({ ok: true, matched: entry.matched });
+});
+app.get('/api/royale/queue/:clientId', requireAuth, (req, res) => {
+  const q = (db.state.royaleQueue || []).find((x) => x.clientId === req.params.clientId);
+  if (!q) return res.json({ ok: true, matched: null, gone: true });
+  q.at = now();
+  res.json({ ok: true, matched: q.matched });
+});
+app.post('/api/royale/queue/cancel', requireAuth, (req, res) => {
+  const clientId = String(req.body?.clientId || '');
+  db.state.royaleQueue = (db.state.royaleQueue || []).filter((q) => q.clientId !== clientId);
+  db.save();
+  res.json({ ok: true });
+});
+
 /* ═════════════════════════ scores + leaderboard ═════════════════════════ */
 app.get('/api/leaderboard/:game', requireAuth, (req, res) => {
   const game = String(req.params.game);
