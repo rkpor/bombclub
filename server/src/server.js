@@ -299,6 +299,20 @@ app.get('/api/bot/log', async (req, res) => {
   catch { res.json({ ok: true, items: [] }); }
 });
 
+
+app.get('/api/bot/support-queue', async (req, res) => {
+  try { const items = await redisCmd(['LRANGE', 'support:queue', '0', '-1']); res.json({ ok: true, items: (items||[]).map(x=>{try{return JSON.parse(x)}catch{return x}}) }); }
+  catch { res.json({ ok: true, items: [] }); }
+});
+app.post('/api/bot/reply', async (req, res) => {
+  if (req.headers['x-bot-secret'] !== CONFIG.sessionSecret) return res.status(403).json({ error: 'forbidden' });
+  const { chat_id, text } = req.body || {};
+  if (!chat_id || !text) return res.status(400).json({ error: 'bad' });
+  const r = await botApi('sendMessage', { chat_id, text: String(text).slice(0, 2000), reply_markup: BOT_MENU });
+  try { await redisCmd(['DEL', 'support:queue']); } catch {}
+  res.json({ ok: !!r?.ok });
+});
+
 app.post('/api/bot/webhook', async (req, res) => {
   try {
     const _m = req.body?.message;
@@ -472,16 +486,11 @@ app.post('/api/bot/webhook', async (req, res) => {
       try { inSupport = (await redisCmd(['GET', `support:${msg.from?.id}`])) === '1'; } catch {}
       if (inSupport && t) {
         try { await redisCmd(['DEL', `support:${msg.from?.id}`]); } catch {}
-        let auto = '✅ پیامت رسید و بررسی شد. ادمین هم در جریان قرار گرفت و اگه لازم باشه خودش جوابت رو می‌ده.';
-        if (/گلد|سکه|جایزه|نیومد|نرسید|شارژ/.test(t)) auto = '🎁 بررسی کردم: جایزه روزانه ۵ گلده و از دکمه «جایزه روزانه» گرفته می‌شه. گلد فقط با خرید و مأموریت روزانه داده می‌شه؛ برد بازی‌ها XP می‌ده. اگه خریدی انجام دادی و نیومده، رسیدش رو همینجا بفرست تا ادمین پیگیری کنه.';
-        else if (/آنلاین|انلاین|وصل|حریف|پیدا نمی|مچ|لگ|کند|قطع/.test(t)) auto = '🎮 بررسی کردم: سرور آنلاینه. اگه حریف پیدا نمی‌شه یعنی اون لحظه کسی تو صف نیست؛ چند دقیقه دیگه دوباره امتحان کن یا رفیقت رو دعوت کن تا هم‌زمان وارد صف بشید. اگه لگ داری، یه بار بازی رو ببند و دوباره باز کن.';
-        else if (/باز نمی|نمیاد|لود|صفحه|سفید|خراب|ارور|خطا/.test(t)) auto = '🔧 بررسی کردم: سرور سالمه. بازی رو کامل ببند و دوباره از دکمه «ورود به بازی» باز کن؛ اگه بازم نیومد، اینترنتت رو عوض کن (وای‌فای/دیتا) و دوباره امتحان کن.';
-        else if (/تورنمنت|مسابقه|ساعت/.test(t)) auto = '🏆 تورنمنت هر شب ساعت ۸ شروع می‌شه. قبل از ۸ وارد بازی شو تا تو لیست باشی.';
-        else if (/حساب|پروفایل|عکس|اسم|کاربر/.test(t)) auto = '👤 حساب و عکس پروفایلت مستقیم از تلگرامت خونده می‌شه. اگه عکست نیومده، یه بار از بازی خارج شو و دوباره وارد شو.';
-        else if (/خرید|پرداخت|استارز|وی‌آی‌پی|vip/i.test(t)) auto = '⭐ خرید با استارز از دکمه «خرید با استارز» انجام می‌شه و بلافاصله به حسابت می‌شینه. اگه پرداختی کردی و نیومده، رسید رو بفرست تا ادمین بررسی کنه.';
+        try { await redisCmd(['RPUSH', 'support:queue', JSON.stringify({ t: Date.now(), from: msg.from?.id, name: msg.from?.first_name || '', username: msg.from?.username || '', text: t })]); } catch {}
         if (CONFIG.adminId && String(msg.from?.id) !== String(CONFIG.adminId)) {
-          await botApi('sendMessage', { chat_id: CONFIG.adminId, text: `🛟 پیام پشتیبانی جدید\n👤 ${msg.from?.first_name || ''} ${msg.from?.username ? '@' + msg.from.username : ''} (آی‌دی: ${msg.from?.id})\n💬 ${t}\n🤖 جواب خودکار: ${auto}` });
+          await botApi('sendMessage', { chat_id: CONFIG.adminId, text: `🛟 پیام پشتیبانی جدید\n👤 ${msg.from?.first_name || ''} ${msg.from?.username ? '@' + msg.from.username : ''} (آی‌دی: ${msg.from?.id})\n💬 ${t}` });
         }
+        const auto = '✅ پیامت رسید، دارم بررسیش می‌کنم؛ جوابت رو همینجا می‌فرستم.';
         await botApi('sendMessage', { chat_id: msg.chat.id, text: auto, reply_markup: BOT_MENU });
         res.json({ ok: true }); return;
       }
