@@ -466,7 +466,21 @@ app.post('/api/bot/webhook', async (req, res) => {
       }
     }
     if (!/^\/(start|play|menu)/.test(text)) {
-      await botApi('sendMessage', { chat_id: msg.chat.id, text: 'سلام! 👋 به بمب کلاب خوش اومدی 🎮\nاز منوی زیر انتخاب کن:', reply_markup: BOT_MENU });
+      const t = text.trim();
+      let reply = null;
+      if (/برسی|بررسی|چک|وضعیت|آمار|امار|گزارش/.test(t)) {
+        const all = db.allUsers();
+        const fresh = all.filter((u) => Date.now() - (u.createdAt || 0) < 86400000).length;
+        const active = all.filter((u) => Date.now() - (u.lastSeen || 0) < 86400000).length;
+        reply = `🔍 بررسی بمب کلاب\n✅ سرور سالمه، نسخه ${CONFIG.version}، ورود تلگرام فعاله\n👥 کل کاربرها: ${all.length} | 🆕 جدید امروز: ${fresh} | 🟢 فعال امروز: ${active}\n🎮 بازی‌ها: بمب رویال، حکم، شلم، اسپیک، نرد، فوتبال انگشتی، پینت‌بال\n🏆 تورنمنت هر شب ساعت ۸`;
+      } else if (/سلام|درود|هی/.test(t)) reply = 'سلام! 👋 به بمب کلاب خوش اومدی 🎮\nاز منوی زیر انتخاب کن:';
+      else if (/چطوری|خوبی|چه خبر/.test(t)) reply = 'خوبم، سرور هم سرحاله 💣 تو چطوری؟ یه دست بازی بزنیم؟ 🎮';
+      else if (/جایزه|گلد|سکه/.test(t)) reply = '🎁 جایزه روزانه ۵ گلده، از دکمه «جایزه روزانه» بگیرش. مأموریت روزانه داخل بازی هم گلد می‌ده.';
+      else if (/تورنمنت|مسابقه/.test(t)) reply = '🏆 تورنمنت هر شب ساعت ۸ شروع می‌شه. قبلش وارد بازی شو تا جا نمونی!';
+      else if (/بازی|شروع|ورود/.test(t)) reply = '🎮 بزن روی «ورود به بازی» تا مستقیم بری تو بازی:';
+      else if (/ممنون|مرسی|تشکر/.test(t)) reply = 'خواهش می‌کنم 🙌 موفق باشی قهرمان 💣';
+      else reply = 'متوجه نشدم 🤔 از منوی زیر انتخاب کن، یا بنویس «بررسی» تا وضعیت بازی رو بگم:';
+      await botApi('sendMessage', { chat_id: msg.chat.id, text: reply, reply_markup: BOT_MENU });
       res.json({ ok: true }); return;
     }
     await botApi('sendMessage', {
