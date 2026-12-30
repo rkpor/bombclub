@@ -365,7 +365,8 @@ app.post('/api/bot/webhook', async (req, res) => {
           payload: cb.data, currency: 'XTR',
           prices: [{ label: vip ? 'VIP' : 'سکه', amount: vip ? 50 : 25 }] });
       } else if (cb.data === 'support') {
-        await botApi('sendMessage', { chat_id: chatId, text: '🛟 مشکلی داری؟ همینجا بنویس، ادمین بررسی می‌کنه. یا از داخل بازی تیکت پشتیبانی بفرست.', reply_markup: BOT_MENU });
+        try { await redisCmd(['SET', `support:${tgId}`, '1', 'EX', '3600']); } catch {}
+        await botApi('sendMessage', { chat_id: chatId, text: '🛟 پیام پشتیبانی‌ت رو همینجا بنویس و بفرست؛ مستقیم می‌رسه دست ادمین و جوابت رو همینجا می‌گیری.' });
       }
       botApi('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
       res.json({ ok: true }); return;
@@ -467,6 +468,16 @@ app.post('/api/bot/webhook', async (req, res) => {
     }
     if (!/^\/(start|play|menu)/.test(text)) {
       const t = text.trim();
+      let inSupport = false;
+      try { inSupport = (await redisCmd(['GET', `support:${msg.from?.id}`])) === '1'; } catch {}
+      if (inSupport && t) {
+        try { await redisCmd(['DEL', `support:${msg.from?.id}`]); } catch {}
+        if (CONFIG.adminId && String(msg.from?.id) !== String(CONFIG.adminId)) {
+          await botApi('sendMessage', { chat_id: CONFIG.adminId, text: `🛟 پیام پشتیبانی جدید\n👤 ${msg.from?.first_name || ''} ${msg.from?.username ? '@' + msg.from.username : ''} (آی‌دی: ${msg.from?.id})\n💬 ${t}` });
+        }
+        await botApi('sendMessage', { chat_id: msg.chat.id, text: '✅ پیامت رسید دست ادمین، به‌زودی جوابت رو همینجا می‌گیری.', reply_markup: BOT_MENU });
+        res.json({ ok: true }); return;
+      }
       let reply = null;
       if (/برسی|بررسی|چک|وضعیت|آمار|امار|گزارش/.test(t)) {
         const all = db.allUsers();
