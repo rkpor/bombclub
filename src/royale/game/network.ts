@@ -224,6 +224,7 @@ export class OnlineSessionManager {
     this.setStatus('creating');
     this.setupBroadcastChannel(cleanId);
     this.startBcHelloRetry('host');
+    this.startRelay(this.roomCode);
 
     this.initHostPeer(cleanId, false);
   }
@@ -305,6 +306,7 @@ export class OnlineSessionManager {
     // 1. Same-browser instant BroadcastChannel connection (with periodic re-hello for reliability!)
     this.setupBroadcastChannel(cleanId);
     this.startBcHelloRetry('guest');
+    this.startRelay(this.roomCode);
 
     // 2. Cross-device Internet connection via WebRTC P2P
     try {
@@ -475,17 +477,21 @@ export class OnlineSessionManager {
   }
 
   private sendPacket(pkt: NetPacket) {
+    if (pkt.type === 'snapshot' && !(this.conn && this.conn.open)) {
+      const t = Date.now();
+      if (t - this.lastRelaySnap < 400) return;
+      this.lastRelaySnap = t;
+    }
     if (this.transport === 'webrtc' && this.conn && this.conn.open) {
       try {
         this.conn.send(pkt);
       } catch {
         // ignore send failures on closed sockets
       }
-    } else if (this.bc) {
-      try {
-        this.bc.postMessage(pkt);
-      } catch {
-        // ignore
+    } else {
+      this.sendRelay(pkt);
+      if (this.bc) {
+        try { this.bc.postMessage(pkt); } catch { /* ignore */ }
       }
     }
   }
@@ -517,6 +523,40 @@ export class OnlineSessionManager {
 
 
   private queueTimer: number | null = null;
+  private relayTimer: number | null = null;
+  private relaySeq = 0;
+  private lastRelaySnap = 0;
+  private startRelay(code: string) {
+    this.stopRelay();
+    this.relaySeq = 0;
+    const poll = async () => {
+      if (this.destroyedOrLeft) return;
+      try {
+        const r = await fetch('/api/royale/relay/' + encodeURIComponent(code) + '?after=' + this.relaySeq, { headers: this.apiHeaders() });
+        const j = await r.json();
+        if (typeof j?.next === 'number') this.relaySeq = j.next;
+        for (const pkt of j?.packets || []) {
+          if (pkt && pkt.senderId !== this.clientId) {
+            if (this.transport === 'none') this.transport = 'broadcast';
+            this.handlePacket(pkt as NetPacket);
+          }
+        }
+      } catch { /* retry */ }
+      if (!this.destroyedOrLeft) this.relayTimer = window.setTimeout(poll, 400);
+    };
+    this.relayTimer = window.setTimeout(poll, 300);
+    // hello via relay too
+    this.sendRelay({ type: 'hello', name: this.localName, trophies: this.localTrophies, role: this.isHost ? 'host' : 'guest', mapId: this.localMapId, senderId: this.clientId });
+  }
+  private stopRelay() {
+    if (this.relayTimer !== null) { window.clearTimeout(this.relayTimer); this.relayTimer = null; }
+  }
+  private sendRelay(pkt: NetPacket) {
+    if (!this.roomCode) return;
+    try {
+      fetch('/api/royale/relay/' + encodeURIComponent(this.roomCode), { method: 'POST', headers: this.apiHeaders(), body: JSON.stringify({ packet: pkt }) }).catch(() => {});
+    } catch { /* noop */ }
+  }
   private apiHeaders() {
     let token = '';
     try { token = localStorage.getItem('bombclub-api-token-v1') || ''; } catch { /* noop */ }
@@ -563,6 +603,7 @@ export class OnlineSessionManager {
 
   public disconnect() {
     this.cancelQueue();
+    this.stopRelay();
     this.destroyedOrLeft = true;
     if (this.peerConnected) {
       this.sendPacket({ type: 'leave', senderId: this.clientId });

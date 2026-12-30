@@ -970,6 +970,36 @@ app.post('/api/royale/queue/cancel', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
+
+/* رله سروری بمب رویال: وقتی اتصال مستقیم دو گوشی برقرار نشود، بسته‌ها از سرور رد می‌شوند */
+async function redisCmd(cmd) {
+  const url = String(process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+  if (!url || !token) return null;
+  const r = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) });
+  const j = await r.json().catch(() => ({}));
+  return j.result;
+}
+app.post('/api/royale/relay/:code', requireAuth, async (req, res) => {
+  const code = String(req.params.code || '').replace(/[^0-9A-Za-z-]/g, '').slice(0, 20);
+  const packet = req.body?.packet;
+  if (!code || !packet || typeof packet !== 'object') return res.status(400).json({ error: 'bad-packet' });
+  try {
+    await redisCmd(['RPUSH', 'royale:' + code, JSON.stringify(packet)]);
+    await redisCmd(['EXPIRE', 'royale:' + code, '900']);
+    res.json({ ok: true });
+  } catch { res.status(502).json({ error: 'relay-failed' }); }
+});
+app.get('/api/royale/relay/:code', requireAuth, async (req, res) => {
+  const code = String(req.params.code || '').replace(/[^0-9A-Za-z-]/g, '').slice(0, 20);
+  const after = Math.max(0, Number(req.query.after) || 0);
+  try {
+    const items = await redisCmd(['LRANGE', 'royale:' + code, String(after), '-1']);
+    const packets = (items || []).map((x) => { try { return JSON.parse(x); } catch { return null; } }).filter(Boolean);
+    res.json({ ok: true, packets, next: after + (items ? items.length : 0) });
+  } catch { res.json({ ok: true, packets: [], next: after }); }
+});
+
 /* ═════════════════════════ scores + leaderboard ═════════════════════════ */
 app.get('/api/leaderboard/:game', requireAuth, (req, res) => {
   const game = String(req.params.game);
