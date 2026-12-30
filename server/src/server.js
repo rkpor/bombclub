@@ -332,6 +332,18 @@ app.get('/api/bot/log', async (req, res) => {
 });
 
 
+
+/* محدودیت موقت کاربر (تست ادمین): چت و آنلاین خاموش */
+async function isRestricted(u) {
+  try { return (await redisCmd(['GET', `restrict:${String(u?.username || '').toLowerCase()}`])) === '1'; } catch { return false; }
+}
+app.post('/api/admin/restrict-test', async (req, res) => {
+  const { username, minutes } = req.body || {};
+  if (!username) return res.status(400).json({ error: 'bad' });
+  await redisCmd(['SET', `restrict:${String(username).toLowerCase().replace('@','')}`, '1', 'EX', String(Math.max(1, Math.min(60, Number(minutes) || 1)) * 60)]);
+  res.json({ ok: true });
+});
+
 app.get('/api/bot/support-queue', async (req, res) => {
   try { const items = await redisCmd(['LRANGE', 'support:queue', '0', '-1']); res.json({ ok: true, items: (items||[]).map(x=>{try{return JSON.parse(x)}catch{return x}}) }); }
   catch { res.json({ ok: true, items: [] }); }
@@ -1029,7 +1041,7 @@ app.get('/api/chat/:room', requireAuth, (req, res) => {
   res.json({ ok: true, items, serverNow: now() });
 });
 
-app.post('/api/chat/:room', requireAuth, (req, res) => {
+app.post('/api/chat/:room', requireAuth, async (req, res) => { if (await isRestricted(req.user)) return res.status(403).json({ error: 'restricted', message: 'چت برای شما موقتاً خاموش است' });
   if (!db.state.config.chatEnabled) return res.status(423).json({ error: 'chat-closed' });
   if (req.user.banned && req.user.banned.until > now()) return res.status(403).json({ error: 'banned' });
   const room = String(req.params.room || '').slice(0, 40);
@@ -1052,7 +1064,7 @@ app.post('/api/chat/:room', requireAuth, (req, res) => {
 
 
 /* صف حریف‌یابی بمب رویال: دو بازیکن منتظر به هم وصل می‌شوند */
-app.post('/api/royale/queue', requireAuth, (req, res) => {
+app.post('/api/royale/queue', requireAuth, async (req, res) => { if (await isRestricted(req.user)) return res.status(403).json({ error: 'restricted', message: 'بازی آنلاین برای شما موقتاً خاموش است' });
   const clientId = String(req.body?.clientId || '').slice(0, 40);
   if (!clientId) return res.status(400).json({ error: 'bad-client' });
   db.state.royaleQueue = (db.state.royaleQueue || []).filter((q) => now() - q.at < 90_000 && q.clientId !== clientId);
