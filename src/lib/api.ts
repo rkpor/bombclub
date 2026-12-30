@@ -382,7 +382,8 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs = 6000): P
       /* توکن منقضی و بازیابی ممکن نشد — پاک می‌شود تا ورود دوباره انجام شود */
       setApiToken('');
     }
-    throw new ApiError(json?.error || `HTTP ${res.status}`, { status: res.status });
+    if (json?.error === 'restricted') { const m = json.message || 'بن شدی؛ ۵ دقیقه از این بازی محرومی'; try { (window as any).Telegram?.WebApp?.showAlert?.(m); } catch {} }
+    throw new ApiError(json?.message || json?.error || `HTTP ${res.status}`, { status: res.status });
   }
   /* v97: سخت‌گیری پاسخ — ۲۰۰ با بدنهٔ غیر JSON (پروکسی/SPA fallback) دیگر به‌عنوان
      دادهٔ معتبر قبول نمی‌شود؛ caller پیام خطای واضح می‌گیرد نه TypeError بی‌ریشه */

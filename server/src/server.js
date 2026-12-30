@@ -974,7 +974,7 @@ app.get('/api/rooms', (_req, res) => {
   res.json({ ok: true, rooms });
 });
 
-app.post('/api/rooms', requireAuth, (req, res) => {
+app.post('/api/rooms', requireAuth, async (req, res) => { if (await isRestricted(req.user)) return res.status(403).json({ error: 'restricted', message: 'بن شدی؛ ۵ دقیقه از این بازی محرومی' });
   if (!db.state.config.roomsEnabled) return res.status(423).json({ error: 'rooms-closed' });
   const game = GAMES.has(req.body?.game) ? req.body.game : null;
   if (!game) return res.status(400).json({ error: 'bad-game' });
@@ -996,7 +996,7 @@ app.post('/api/rooms', requireAuth, (req, res) => {
   res.json({ ok: true, room: roomPublic(room) });
 });
 
-app.post('/api/rooms/:id/join', requireAuth, (req, res) => {
+app.post('/api/rooms/:id/join', requireAuth, async (req, res) => { if (await isRestricted(req.user)) return res.status(403).json({ error: 'restricted', message: 'بن شدی؛ ۵ دقیقه از این بازی محرومی' });
   db.sweepRooms();
   const room = db.state.rooms[req.params.id];
   if (!room || room.closed) return res.status(404).json({ error: 'room-not-found' });
