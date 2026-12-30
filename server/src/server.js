@@ -185,7 +185,7 @@ const rateMap = new Map();
 /* بن مستقیم متقلب: تلاش برای ساخت گلد/XP/امتیاز غیرواقعی */
 function banCheater(u, reason) {
   if (!u || u.role === 'admin') return;
-  u.banned = { until: Date.now() + 30 * 86400000, reason };
+  u.banned = { until: Date.now() + 30 * 86400000, reason }; u.punishments = (u.punishments || 0) + 1;
   db.upsertUser(u);
   if (CONFIG.adminId) botApi('sendMessage', { chat_id: CONFIG.adminId, text: `🚫 متقلب بن شد\n👤 ${u.name} (${u.id})\nدلیل: ${reason}\nمدت: ۳۰ روز` }).catch(() => {});
 }
@@ -391,8 +391,16 @@ app.post('/api/bot/webhook', async (req, res) => {
         await botApi('sendMessage', { chat_id: chatId, text: '🏆 تورنمنت‌های بمب کلاب داخل بازی برگزار می‌شن؛ هر روز ساعت ۸ شب منتظرتیم! برای شرکت وارد بازی شو.', reply_markup: BOT_MENU });
       } else if (cb.data === 'profile') {
         const u = tgId ? db.getUser(`tg-${tgId}`) : null;
+        let status = '✅ سالم، مجازاتی نداری';
+        if (u?.banned && u.banned.until > Date.now()) {
+          const mins = Math.ceil((u.banned.until - Date.now()) / 60000);
+          status = `🚫 بن شدی؛ ${mins >= 1440 ? Math.ceil(mins / 1440) + ' روز' : mins + ' دقیقه'} دیگه آزاد می‌شی${u.banned.reason ? '\nدلیل: ' + u.banned.reason : ''}`;
+        } else if (u && await isRestricted(u)) {
+          let ttl = 0; try { ttl = await redisCmd(['TTL', `restrict:${String(u.name || '').toLowerCase()}`]); } catch {}
+          status = `🚫 بن موقت از بازی آنلاین و چت؛ ${ttl > 0 ? Math.ceil(ttl / 60) + ' دقیقه' : 'چند دقیقه'} دیگه آزاد می‌شی`;
+        }
         const text = u
-          ? `👤 پروفایل تو\n\n🏷 نام: ${u.name}\n🪙 سکه: ${u.coins}\n⭐ امتیاز: ${u.xp || 0}\n🏅 برد: ${u.wins || 0} | باخت: ${u.losses || 0}\n💎 VIP: ${u.vip ? 'فعال' : 'نداری'}`
+          ? `👤 پروفایل تو\n\n🏷 نام: ${u.name}\n🪙 گلد: ${u.coins}\n⭐ امتیاز: ${u.xp || 0}\n🏅 برد: ${u.wins || 0} | باخت: ${u.losses || 0}\n💎 VIP: ${u.vip ? 'فعال' : 'نداری'}\n\n📋 وضعیت حساب:\n${status}\n🚩 تعداد ریپورت: ${u.reports || 0}\n⚖️ تعداد مجازات: ${u.punishments || 0}`
           : 'هنوز حسابی نداری؛ اول یه بار وارد بازی شو 🎮';
         await botApi('sendMessage', { chat_id: chatId, text, reply_markup: BOT_MENU });
       } else if (cb.data === 'leaderboard') {
