@@ -335,7 +335,7 @@ app.get('/api/bot/log', async (req, res) => {
 
 /* محدودیت موقت کاربر (تست ادمین): چت و آنلاین خاموش */
 async function isRestricted(u) {
-  try { return (await redisCmd(['GET', `restrict:${String(u?.username || '').toLowerCase()}`])) === '1'; } catch { return false; }
+  try { const a = await redisCmd(['GET', `restrict:${String(u?.username || '').toLowerCase()}`]); const b = await redisCmd(['GET', `restrict:${String(u?.name || '').toLowerCase()}`]); return a === '1' || b === '1'; } catch { return false; }
 }
 app.post('/api/admin/restrict-test', async (req, res) => {
   const { username, minutes } = req.body || {};
