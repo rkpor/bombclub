@@ -254,8 +254,8 @@ export function RoyaleGame({
   // پایان مسابقه — پیشرفت داخل بازی + گزارش به جریان رسمی بمب کلاب
   const handleMatchEnd = useCallback(
     (outcome: 'victory' | 'defeat' | 'draw', stats: MatchStats, mode: MatchMode) => {
-      const baseCoins = outcome === 'victory' ? 140 : outcome === 'draw' ? 85 : 55;
-      const starBonus = stats.playerStars * 35;
+      const baseCoins = outcome === 'victory' ? 20 : outcome === 'draw' ? 10 : 5;
+      const starBonus = stats.playerStars * 5;
       const mapBonus = MAPS[stats.mapId]?.bonusCoins ?? 0;
       const totalCoins = baseCoins + starBonus + mapBonus;
       const gainedXp = outcome === 'victory' ? 95 : 45;

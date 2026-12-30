@@ -479,7 +479,7 @@ export class OnlineSessionManager {
   private sendPacket(pkt: NetPacket) {
     if (pkt.type === 'snapshot' && !(this.conn && this.conn.open)) {
       const t = Date.now();
-      if (t - this.lastRelaySnap < 400) return;
+      if (t - this.lastRelaySnap < 300) return;
       this.lastRelaySnap = t;
     }
     if (this.transport === 'webrtc' && this.conn && this.conn.open) {
@@ -542,7 +542,7 @@ export class OnlineSessionManager {
           }
         }
       } catch { /* retry */ }
-      if (!this.destroyedOrLeft) this.relayTimer = window.setTimeout(poll, 400);
+      if (!this.destroyedOrLeft) this.relayTimer = window.setTimeout(poll, 250);
     };
     this.relayTimer = window.setTimeout(poll, 300);
     // hello via relay too
@@ -575,7 +575,6 @@ export class OnlineSessionManager {
       try {
         const r = await fetch('/api/royale/queue/' + encodeURIComponent(this.clientId), { headers: this.apiHeaders() });
         const j = await r.json();
-        this.dbg('queue-poll', { matched: !!j?.matched?.code });
         if (j?.matched?.code) {
           if (j.matched.isHost) this.createRoom(playerName, trophies, mapId, j.matched.code);
           else this.joinRoom(j.matched.code, playerName, trophies);
