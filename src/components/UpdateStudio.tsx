@@ -452,7 +452,7 @@ export function UpdateStudio({
       }
       case "admStoragePrune": {
         try {
-          const stale = Object.keys(window.localStorage).filter((k) => /^hokm3d-/.test(k) || /^miraclub-/.test(k));
+          const stale = Object.keys(window.localStorage).filter((k) => /^hokm3d-/.test(k) || /^bombclub-/.test(k));
           stale.forEach((k) => window.localStorage.removeItem(k));
           say(stale.length ? `${fa(stale.length)} کلید کهنه پاک شد ✓` : "کلید کهنه‌ای نبود — حافظه تمیز است ✓");
         } catch {

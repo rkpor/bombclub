@@ -91,7 +91,7 @@ export function GamesScreen() {
             </span>
           </div>
           <p className="mt-1 text-[11.5px] leading-snug text-white/45">
-            {t('همین‌جا روی دستگاه شما و مقابل ربات میرا — بدون اینترنت و بدون انتظار', 'Right on your device against Mira bots — no internet, no waiting')}
+            {t('همین‌جا روی دستگاه شما و مقابل ربات بمب — بدون اینترنت و بدون انتظار', 'Right on your device against Bomb bots — no internet, no waiting')}
           </p>
         </div>
         <span className="shrink-0 pb-1 text-[12.5px] text-white/45">

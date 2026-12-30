@@ -1,7 +1,7 @@
 /* Finger Soccer Pro (fingersoccer) — scoped styles.
    NOTE: Tailwind is imported globally by src/index.css.
    The game's original html/body base rules are intentionally omitted —
-   the game lives inside a fixed .fs-bridge container in MiraClub. */
+   the game lives inside a fixed .fs-bridge container in BombClub. */
 
 .font-fa {
   font-family: 'Vazirmatn', 'Nunito', sans-serif;
@@ -84,7 +84,7 @@
   border-radius: 9999px;
 }
 
-/* ————— MiraClub bridge (full-screen host for the game) ————— */
+/* ————— BombClub bridge (full-screen host for the game) ————— */
 .fs-bridge {
   position: fixed;
   inset: 0;

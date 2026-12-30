@@ -1,6 +1,6 @@
 /* ————————————————— TicketRoom + کویست روزانه (v30) —————————————————
    ورود به باشگاه آنلاین دو مسیر دارد:
-   ۱) خرید TicketRoom با قیمت میراگلد که مدیر در پنل تعیین می‌کند؛
+   ۱) خرید TicketRoom با قیمت بمب گلد که مدیر در پنل تعیین می‌کند؛
    ۲) کویست روزانه: «امروز ۲ بازی در شلم یا حکم بَرَدن» — با تکمیل آن
       قفل تیکت برای کاربر باز می‌شود (فقط برای سطح‌های بالاتر از حد مجاز مدیر).
    مدیریت هر دو مسیر در پنل ادمین: خاموش/روشنِ کویست، قیمت بلیط و
@@ -12,7 +12,7 @@ import { todayKey } from "./club";
 export const TICKET_DEFAULTS = {
   /** کل گیت بلیط باشگاه آنلاین (خاموش = ورود آزاد) */
   gateEnabled: true,
-  /** قیمت TicketRoom به میراگلد */
+  /** قیمت TicketRoom به بمب گلد */
   price: 5,
   /** کویست روزانه فعال باشد؟ */
   questEnabled: true,
@@ -35,7 +35,7 @@ export interface TicketRoomState {
   until: number | null;
 }
 
-const TICKET_KEY = "miraclub-ticketroom-v1";
+const TICKET_KEY = "bombclub-ticketroom-v1";
 
 export const emptyTicketRoom = (): TicketRoomState => ({ day: todayKey(), active: false, source: null, until: null });
 
@@ -87,7 +87,7 @@ export interface QuestState {
   claimedOn: string | null;
 }
 
-const QUEST_KEY = "miraclub-quest-v1";
+const QUEST_KEY = "bombclub-quest-v1";
 
 export const emptyQuest = (goal = TICKET_DEFAULTS.questGoal): QuestState => ({ day: todayKey(), wins: 0, goal, done: false, claimedOn: null });
 

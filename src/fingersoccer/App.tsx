@@ -192,7 +192,7 @@ export function App() {
     };
   }, [clearPendingTimers]);
 
-  // Leaving the MiraClub bridge unmounts this game → drop any live online session
+  // Leaving the BombClub bridge unmounts this game → drop any live online session
   useEffect(() => {
     return () => {
       onlineManager.stopQueueSeeking();

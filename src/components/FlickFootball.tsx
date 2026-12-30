@@ -492,8 +492,8 @@ export function FlickFootball({
               </div>
               <p className="leave-text">
                 {won
-                  ? <>جایزهٔ برد: <b className="gold">{fmtNum(coinsReward)} میراگلد</b></>
-                  : <>جایزهٔ شرکت: <b>{fmtNum(coinsReward)} میراگلد</b></>}
+                  ? <>جایزهٔ برد: <b className="gold">{fmtNum(coinsReward)} بمب گلد</b></>
+                  : <>جایزهٔ شرکت: <b>{fmtNum(coinsReward)} بمب گلد</b></>}
               </p>
               <div className="btn-row">
                 <button className="btn" autoFocus onClick={onRestart}>{I.play} بازی دوباره</button>

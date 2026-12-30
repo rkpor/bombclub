@@ -514,7 +514,7 @@ function OfflineGamesStrip() {
           <WifiOff size={9} />
           {t('آفلاین · روی دستگاه شما', 'Offline · on your device')}
         </span>
-        <span>{t('مقابل ربات میرا، بدون اینترنت — برای بازی آنلاین به «بازی سریع آنلاین» بروید', 'Against Mira bots, no internet — for online play use Quick online play')}</span>
+        <span>{t('مقابل ربات بمب، بدون اینترنت — برای بازی آنلاین به «بازی سریع آنلاین» بروید', 'Against Bomb bots, no internet — for online play use Quick online play')}</span>
       </div>
       <div className="no-scrollbar -mx-4 mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
         {list.map((g) => (

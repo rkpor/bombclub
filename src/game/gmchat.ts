@@ -43,7 +43,7 @@ export interface GmThread {
   updatedAt: number;
 }
 
-const KEY = "miraclub-gmchat-v1";
+const KEY = "bombclub-gmchat-v1";
 const MAX_THREADS = 24;
 const MSG_CAP = 80;
 

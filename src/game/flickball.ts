@@ -1,4 +1,4 @@
-/* ————————————————— MiraClub · فوتبال انگشتی (VIP GaMe) —————————————————
+/* ————————————————— BombClub · فوتبال انگشتی (VIP GaMe) —————————————————
    Turn-based flick football (Soccer-Stars style, like Plato football):
    two teams of six flag discs flick their pieces to shoot the ball into
    the opponent's goal. First to 5 goals wins the match.

@@ -1,10 +1,10 @@
-/* ————————————————— MiraClub Lucky Wheel (گردونهٔ شانس) —————————————————
+/* ————————————————— BombClub Lucky Wheel (گردونهٔ شانس) —————————————————
    The classic wheel is back, professionally rebuilt:
 
-   · 10 segments: 1 … 10 MiraGold (هر برد گردونه بین ۱ تا ۱۰ میراگلد)
+   · 10 segments: 1 … 10 BombGold (هر برد گردونه بین ۱ تا ۱۰ بمب گلد)
    · ONE free spin per day (per browser) — extra spins need the admin test mode
    · مقصد جایزه را مدیر تعیین می‌کند (پنل مدیریت):
-       gold  → میراگلد مستقیم به کیف بازیکن
+       gold  → بمب گلد مستقیم به کیف بازیکن
        chest → واریز همان مبلغ به صندوقچهٔ جایزهٔ تورنومنت
    · اگر حالت صندوقچه باشد ولی تورنومنتی فعال نباشد، جایزه به کیف بازیکن
      برمی‌گردد و در لاگ مدیر ثبت می‌شود.
@@ -16,11 +16,11 @@ export interface WheelState {
   day: string;
   /** epoch ms of today's spin (0 = not spun today) */
   lastSpin: number;
-  /** today's wins (MiraGold), newest first — max 12 */
+  /** today's wins (BombGold), newest first — max 12 */
   history: Array<{ v: number; to: "gold" | "chest"; ts: number }>;
 }
 
-const KEY = "miraclub-wheel-v1";
+const KEY = "bombclub-wheel-v1";
 
 export function todayKey(): string {
   const d = new Date();
