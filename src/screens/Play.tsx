@@ -104,7 +104,7 @@ const AMBIENT: Array<[Suit, string, string, number, number, number, string]> = [
 const MODE_KEY = "bombclub-last-mode";
 
 /** پاداش هر برد در حالت آفلاین — ۰.۰۱ بمب گلد (اقتصاد جدید باشگاه؛ باخت پاداش بمب گلد ندارد) */
-const OFFLINE_WIN_REWARD = 0.01;
+const OFFLINE_WIN_REWARD = 0; /* گلد فقط با خرید + مأموریت روزانه */
 /* v81: ضریب بمب گلد برد از استودیو به‌روزرسانی پنل مدیریت */
 const goldWinBase = (): number => OFFLINE_WIN_REWARD * (tuneNum("ecoGoldMul", 100) / 100);
 /* v81: موشک‌های جشن — کلید اصلی از استودیو به‌روزرسانی پنل مدیریت */
@@ -461,7 +461,7 @@ export default function PlayScreen() {
       const items = next.chestItems;
       const chestHealth = next.chestHealth ?? 0;
       if (next.chestGold > 0 || items.length > 0 || chestHealth > 0) {
-        updateClub((c) => ({ ...c, coins: Math.round((c.coins + next.chestGold) * 100) / 100 }));
+        updateClub((c) => ({ ...c, xp: c.xp + 200 }));
         /* v35: انرژی سلامت صندوقچهٔ جایزه — مستقیم به قهرمان اهداء می‌شود */
         if (chestHealth > 0) appRef.current.grantHealth(chestHealth);
         if (items.length > 0) {
@@ -648,8 +648,8 @@ export default function PlayScreen() {
         if (!localStorage.getItem(key)) {
           localStorage.setItem(key, "1");
           const fwTotal = firstWinBonus + firstWinBonus2;
-          appRef.current.updateClub((c) => ({ ...c, coins: Math.round((c.coins + fwTotal) * 100) / 100 }));
-          parts.push(tRef.current(`🎉 اولین برد روز: +${fwTotal} بمب گلد`, `🎉 First win today: +${fwTotal} BombGold`));
+          appRef.current.updateClub((c) => ({ ...c, xp: c.xp + fwTotal }));
+          parts.push(tRef.current(`🎉 اولین برد روز: +${fwTotal} XP`, `🎉 First win today: +${fwTotal} XP`));
         }
       } catch { /* حافظهٔ مسدود */ }
     }
@@ -665,8 +665,8 @@ export default function PlayScreen() {
         const cap = Math.max(1, Math.round(tuneNum("ecoStreakCap", 5)));
         const streakBonus = step * Math.min(streak, cap);
         if (streakBonus > 0) {
-          appRef.current.updateClub((c) => ({ ...c, coins: Math.round((c.coins + streakBonus) * 100) / 100 }));
-          parts.push(tRef.current(`🔥 زنجیرهٔ ${streak} برد: +${streakBonus} بمب گلد`, `🔥 ${streak}-win streak: +${streakBonus} BombGold`));
+          appRef.current.updateClub((c) => ({ ...c, xp: c.xp + streakBonus }));
+          parts.push(tRef.current(`🔥 زنجیرهٔ ${streak} برد: +${streakBonus} XP`, `🔥 ${streak}-win streak: +${streakBonus} XP`));
         }
       } catch { /* حافظهٔ مسدود */ }
     }

@@ -192,7 +192,7 @@ async function setupBot() {
       { command: 'menu', description: 'منوی بمب کلاب' },
     ] });
     await botApi('setWebhook', { url: APP_URL.replace(/\/$/, '') + '/api/bot/webhook', allowed_updates: ['message', 'callback_query', 'pre_checkout_query'] });
-    await botApi('setMyDescription', { description: '💣 به بمب کلاب خوش اومدی!\n\n🎮 بازی آنلاین مستقیم تو تلگرام:\n💣 بمب رویال ۱به۱، 🃏 حکم و شلم، ♠️ اسپیک، 🎲 نرد، ⚽ فوتبال انگشتی، 🔫 پینت‌بال\n\n🎁 هر روز ۵ گلد جایزه روزانه\n🏆 هر شب ساعت ۸ تورنمنت\n👥 رفقات رو دعوت کن، هر دعوت ۱۰۰۰ سکه برای هر دو نفر\n\n👇 دکمه Start رو بزن و وارد بازی شو!' });
+    await botApi('setMyDescription', { description: '💣 به بمب کلاب خوش اومدی!\n\n🎮 بازی آنلاین مستقیم تو تلگرام:\n💣 بمب رویال ۱به۱، 🃏 حکم و شلم، ♠️ اسپیک، 🎲 نرد، ⚽ فوتبال انگشتی، 🔫 پینت‌بال\n\n🎁 هر روز ۵ گلد جایزه روزانه\n🏆 هر شب ساعت ۸ تورنمنت\n👥 رفقات رو دعوت کن، هر دعوت ۵۰۰ XP برای هر دو نفر\n\n👇 دکمه Start رو بزن و وارد بازی شو!' });
     await botApi('setMyShortDescription', { short_description: 'بمب کلاب 🎮 حکم، شلم، نرد و بازی‌های آنلاین با رفقا' });
     console.log('[bot] menu button + commands set');
   } catch (e) { console.error('[bot] setup failed:', e.message); botSetupDone = false; }
@@ -247,7 +247,8 @@ async function fixDailyBonusOnce() {
         fixed += 1;
       }
     }
-    db.state.dailyBonus500Fixed = true;
+    if (db.state.promos?.WELCOME) { db.state.promos.WELCOME.coins = 0; db.state.promos.WELCOME.xp = 500; }
+  db.state.dailyBonus500Fixed = true;
     db.save();
     if (db.flushRemote) await db.flushRemote();
     console.log('[bot] daily bonus fixed for', fixed, 'users');
@@ -389,16 +390,16 @@ app.post('/api/bot/webhook', async (req, res) => {
     const arg = text.replace(/^\/\w+\s*/, '').trim();
     if (cmd === 'promo' && arg) {
       const u = msg.from?.id ? db.getUser(`tg-${msg.from.id}`) : null;
-      const promos = db.state.promos || (db.state.promos = { WELCOME: { coins: 1000, uses: 100000, usedBy: [] } });
+      const promos = db.state.promos || (db.state.promos = { WELCOME: { coins: 0, xp: 500, uses: 100000, usedBy: [] } });
       const pr = promos[arg.toUpperCase()];
       if (!u) await botApi('sendMessage', { chat_id: msg.chat.id, text: 'اول وارد بازی شو 🎮', reply_markup: BOT_MENU });
       else if (!pr || pr.uses <= 0) await botApi('sendMessage', { chat_id: msg.chat.id, text: '❌ این کد معتبر نیست یا تموم شده.', reply_markup: BOT_MENU });
       else if (pr.usedBy.includes(u.id)) await botApi('sendMessage', { chat_id: msg.chat.id, text: 'این کد رو قبلاً استفاده کردی ✅', reply_markup: BOT_MENU });
       else {
         pr.uses -= 1; pr.usedBy.push(u.id);
-        u.coins = Math.round(((u.coins || 0) + pr.coins) * 100) / 100;
+        u.coins = Math.round(((u.coins || 0) + (pr.coins || 0)) * 100) / 100; u.xp = (u.xp || 0) + (pr.xp || 0);
         db.upsertUser(u); db.save();
-        await botApi('sendMessage', { chat_id: msg.chat.id, text: `🎟 ${pr.coins} سکه به حسابت اضافه شد! موجودی: ${u.coins}`, reply_markup: BOT_MENU });
+        await botApi('sendMessage', { chat_id: msg.chat.id, text: `🎟 ${pr.xp ? pr.xp + ' XP' : pr.coins + ' سکه'} به حسابت اضافه شد!`, reply_markup: BOT_MENU });
       }
       res.json({ ok: true }); return;
     }
@@ -446,13 +447,13 @@ app.post('/api/bot/webhook', async (req, res) => {
       if (!u) { u = newTelegramUser(msg.from); db.upsertUser(u); }
       if (!u.referredBy) {
         u.referredBy = refMatch[1];
-        u.coins = Math.round(((u.coins || 0) + 1000) * 100) / 100;
+        u.xp = (u.xp || 0) + 500;
         db.upsertUser(u);
         const inviter = db.getUser(`tg-${refMatch[1]}`);
         if (inviter) {
-          inviter.coins = Math.round(((inviter.coins || 0) + 1000) * 100) / 100;
+          inviter.xp = (inviter.xp || 0) + 500;
           db.upsertUser(inviter);
-          botApi('sendMessage', { chat_id: inviter.tgId, text: '👥 یه رفیق با لینک تو اومد! ۱۰۰۰ سکه جایزه گرفتی 🎁' }).catch(() => {});
+          botApi('sendMessage', { chat_id: inviter.tgId, text: '👥 یه رفیق با لینک تو اومد! ۵۰۰ XP جایزه گرفتی 🎁' }).catch(() => {});
         }
       }
     }
@@ -503,6 +504,7 @@ app.get('/api/bot/status', async (_req, res) => {
 
 
 app.get('/api/health', async (_req, res) => { await fixDailyBonusOnce();
+  if (db.state.promos?.WELCOME && db.state.promos.WELCOME.coins) { db.state.promos.WELCOME.coins = 0; db.state.promos.WELCOME.xp = 500; db.save(); await db.flushRemote(); }
   res.json({ ok: true, live: true, version: CONFIG.version, time: now(), telegramAuth: Boolean(CONFIG.botToken) });
 });
 

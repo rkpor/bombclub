@@ -342,7 +342,7 @@ export function ClubOverlays() {
         app.updateClub((c) => ({ ...c, xp: c.xp + 15 }));
         buzz([30, 40, 30]);
       } else {
-        app.updateClub((c) => ({ ...c, coins: Math.round((c.coins + coins) * 100) / 100, xp: c.xp + 60 }));
+        app.updateClub((c) => ({ ...c, xp: c.xp + 60 + Math.round(coins) }));
         buzz([40, 60, 40]);
       }
       const nm = app.name.trim() || 'بازیکن';

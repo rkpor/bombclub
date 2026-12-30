@@ -1108,7 +1108,7 @@ export function AppProvider({
     const lvl = levelOf(club.xp).level;
     if (lvl > lastLevelRef.current) {
       /* ————— v81 استودیو به‌روزرسانی: هدیهٔ بمب گلد ارتقای سطح + نوتیف ————— */
-      const gift = Math.max(0, Math.round(tuneNum('ecoLevelGift', 25)));
+      const gift = 0; /* گلد فقط با خرید + مأموریت روزانه */
       if (gift > 0) {
         updateClub((c) => ({ ...c, coins: Math.round((c.coins + gift) * 100) / 100 }));
       }
