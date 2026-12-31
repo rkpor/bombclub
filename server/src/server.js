@@ -517,6 +517,12 @@ app.post('/api/bot/webhook', async (req, res) => {
       await botApi('sendMessage', { chat_id: msg.chat.id, text: `📢 کانال ${arg} وصل شد؛ برنده‌های روزانه اونجا پست می‌شن. (ربات باید ادمین کانال باشه)` });
       res.json({ ok: true }); return;
     }
+    if (isAdmin && cmd === 'maintenance') {
+      const on = /on|روشن|فعال/.test(arg);
+      db.setConfig({ maintenance: on });
+      await botApi('sendMessage', { chat_id: msg.chat.id, text: on ? '🔧 حالت تعمیر برای همه بازیکن‌ها فعال شد. خودت به‌عنوان مدیر می‌تونی بازی کنی.' : '✅ حالت تعمیر خاموش شد، همه می‌تونن بازی کنن.', reply_markup: BOT_MENU });
+      res.json({ ok: true }); return;
+    }
     /* رفرال: /start ref_<id> */
     const refMatch = text.match(/^\/start\s+ref_(\d+)/);
     if (refMatch && msg.from?.id && String(msg.from.id) !== refMatch[1]) {
