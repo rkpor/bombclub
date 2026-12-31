@@ -9,6 +9,7 @@ import { tuneBool, tuneStr, useTuneVersion } from '@/lib/tune'; /* v81+82: اس�
 import { isVip } from '@/game/vip'; /* v82 */
 import { Crown, Users } from 'lucide-react';
 import { IMG } from '@/lib/assets';
+import promoBanner from '@/assets/promo-banner.jpg';
 import { CATALOG } from '@/lib/catalog';
 import { pad2, splitTime, useNow } from '@/lib/hooks';
 import { Badge, GameCover, BombVerifiedTick, BombBotName, SectionHeader } from '@/ui/kit';
@@ -17,6 +18,15 @@ import { fmtMG } from '@/game/format';
 import { Pay3DCardArt } from '@/components/Pay3D';
 import { SECTIONS_FA } from '@/game/admin';
 import { cn } from '@/utils/cn';
+
+
+function PromoBanner() {
+  return (
+    <a href="https://t.me/bombclub_bot" target="_blank" rel="noreferrer" className="block overflow-hidden rounded-[20px] border border-amber-300/25 shadow-lg shadow-black/40">
+      <img src={promoBanner} alt="بنر تبلیغاتی بمب کلاب" className="block w-full" />
+    </a>
+  );
+}
 
 export function HomeScreen() {
   /* v82: ویجت‌های تازهٔ خانه + خط خبری — همه با کلید استودیو */
@@ -28,6 +38,7 @@ export function HomeScreen() {
       <div className="home-stagger space-y-3">
         <HomeGreeting />
         <DailyMission />
+        <PromoBanner />
         <MaintenanceBanner />
         <AnnouncementBanner />
         {tuneBool('homeOnlineChip', true) && <ChampionsTicker />}
