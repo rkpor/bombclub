@@ -61,6 +61,8 @@ app.use('/api', async (req, res, next) => {
 /* هدرهای امنیتی پایه */
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader('Referrer-Policy', 'no-referrer');
   if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
   next();
@@ -365,6 +367,25 @@ app.post('/api/bot/channel-post', async (req, res) => {
   if (!text || !db.state.channelId) return res.status(400).json({ error: 'bad' });
   const r = await botApi('sendMessage', { chat_id: db.state.channelId, text, reply_markup: { inline_keyboard: [[{ text: '🎮 ورود به بازی', url: 'https://t.me/bombclub_bot' }]] } });
   res.json({ ok: !!r?.ok, result: r?.result?.message_id || null });
+});
+
+
+/* مانیتورینگ و خطاها: ثبت خطای کلاینت و گزارش وضعیت سیستم */
+app.post('/api/monitor/error', async (req, res) => {
+  try {
+    const e = { t: Date.now(), msg: String(req.body?.message || '').slice(0, 300), url: String(req.body?.url || '').slice(0, 200) };
+    await redisCmd(['RPUSH', 'monitor:errors', JSON.stringify(e)]);
+    await redisCmd(['LTRIM', 'monitor:errors', '-50', '-1']);
+  } catch {}
+  res.json({ ok: true });
+});
+app.get('/api/monitor/status', async (req, res) => {
+  let errors = [];
+  try { const items = await redisCmd(['LRANGE', 'monitor:errors', '-10', '-1']); errors = (items || []).map((x) => { try { return JSON.parse(x); } catch { return x; } }); } catch {}
+  const all = db.allUsers();
+  res.json({ ok: true, version: CONFIG.version, users: all.length, tgUsers: all.filter((u) => u.tgId).length,
+    banned: all.filter((u) => u.banned && u.banned.until > Date.now()).length,
+    maintenance: db.state.config.maintenance === true, errors, time: Date.now() });
 });
 
 app.post('/api/bot/webhook', async (req, res) => {
