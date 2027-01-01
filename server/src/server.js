@@ -609,6 +609,7 @@ app.post('/api/bot/broadcast-auto', async (req, res) => {
     const r = await botApi('sendMessage', { chat_id: u.tgId, text: BROADCAST_TEXTS[idx], reply_markup: BOT_MENU });
     if (r?.ok) sent += 1;
   }
+  if (db.state.channelId) await botApi('sendMessage', { chat_id: db.state.channelId, text: BROADCAST_TEXTS[idx] + '\n🎮 @bombclub_bot', reply_markup: { inline_keyboard: [[{ text: '🎮 ورود به بازی', url: 'https://t.me/bombclub_bot' }]] } }).catch(() => {});
   res.json({ ok: true, sent, text: BROADCAST_TEXTS[idx] });
 });
 
