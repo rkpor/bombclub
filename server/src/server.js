@@ -623,7 +623,7 @@ app.post('/api/bot/notify-daily', async (req, res) => {
     if (CONFIG.adminId) await botApi('sendMessage', { chat_id: CONFIG.adminId, text: `📊 گزارش روزانه بمب کلاب\n👥 کل: ${all.length} | 🆕 جدید: ${fresh} | 🟢 فعال: ${active}` });
     if (db.state.channelId) {
       const top = all.filter((u) => !u.banned).sort((a, b) => (b.coins || 0) - (a.coins || 0))[0];
-      if (top) await botApi('sendMessage', { chat_id: db.state.channelId, text: `🏆 برترین بازیکن بمب کلاب: ${top.name} با ${top.coins} سکه!\n🎮 تو هم بیا بازی: https://t.me/bombclub_bot` });
+      if (top) await botApi('sendMessage', { chat_id: db.state.channelId, text: `🏆 تورنمنت بمب کلاب شروع شد!\nبرترین بازیکن: ${top.name}\n🎁 کد WELCOME = ۵۰۰ امتیاز مجانی\n🎮 بیا بازی: https://t.me/bombclub_bot` });
     }
   } catch {}
   res.json({ ok: true, sent, total: users.length });
