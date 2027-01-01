@@ -359,6 +359,14 @@ app.post('/api/bot/reply', async (req, res) => {
   res.json({ ok: !!r?.ok });
 });
 
+
+app.post('/api/bot/channel-post', async (req, res) => {
+  const text = String(req.body?.text || '').slice(0, 2000);
+  if (!text || !db.state.channelId) return res.status(400).json({ error: 'bad' });
+  const r = await botApi('sendMessage', { chat_id: db.state.channelId, text, reply_markup: { inline_keyboard: [[{ text: '🎮 ورود به بازی', url: 'https://t.me/bombclub_bot' }]] } });
+  res.json({ ok: !!r?.ok, result: r?.result?.message_id || null });
+});
+
 app.post('/api/bot/webhook', async (req, res) => {
   try {
     const _m = req.body?.message;
