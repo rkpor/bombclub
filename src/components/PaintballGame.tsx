@@ -161,6 +161,7 @@ export default function PaintballGame({
   const [onlineLobby, setOnlineLobby] = useState(false);
   const [onlinePhase, setOnlinePhase] = useState<"searching" | "offer" | "botready">("searching");
   const [onlineElapsed, setOnlineElapsed] = useState(0);
+  const netRef = useRef<{ code: string; clientId: string } | null>(null);
   const [onlineTeams, setOnlineTeams] = useState<{ allies: string[]; foes: string[]; ping: number; bot: boolean } | null>(null);
   const searchTimersRef = useRef<number[]>([]);
   const clearSearchTimers = useCallback(() => {
@@ -252,8 +253,9 @@ export default function PaintballGame({
     const clientId = 'pb_' + Math.random().toString(36).slice(2, 10);
     let stop = false;
     const headers = () => { let tok=''; try { tok = localStorage.getItem('bombclub-api-token-v1') || ''; } catch {} return { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }; };
-    const matched = (oppName: string) => {
+    const matched = (oppName: string, code?: string) => {
       if (stop) return; stop = true;
+      if (code) netRef.current = { code, clientId };
       const names = shuffle(BOT_NAMES);
       setOnlineTeams({ allies: names.slice(0, 3), foes: [oppName, ...names.slice(3, 6)], ping: 30, bot: false });
       setOnlinePhase("botready");
@@ -265,7 +267,7 @@ export default function PaintballGame({
       try {
         const r = await fetch('/api/royale/queue', { method: 'POST', headers: headers(), body: JSON.stringify({ clientId, game: 'paintball', name: playerName || 'بازیکن' }) });
         const j = await r.json();
-        if (j?.matched?.opponent?.name) { matched(j.matched.opponent.name); return; }
+        if (j?.matched?.opponent?.name) { matched(j.matched.opponent.name, j.matched.code); return; }
       } catch {}
       while (!stop) {
         await new Promise((res) => setTimeout(res, 2500));
@@ -273,12 +275,38 @@ export default function PaintballGame({
         try {
           const r = await fetch('/api/royale/queue/' + clientId, { headers: headers() });
           const j = await r.json();
-          if (j?.matched?.opponent?.name) { matched(j.matched.opponent.name); break; }
+          if (j?.matched?.opponent?.name) { matched(j.matched.opponent.name, j.matched.code); break; }
         } catch {}
       }
     })();
     return () => { stop = true; fetch('/api/royale/queue/cancel', { method: 'POST', headers: headers(), body: JSON.stringify({ clientId }) }).catch(() => {}); };
   }, [onlineLobby, onlinePhase, buzz]);
+  /* سینک کامل آنلاین پینت‌بال از رله سرور: موقعیت/نشانه/شلیک دو گوشی */
+  useEffect(() => {
+    if (screen !== "match" || !netRef.current) return;
+    const { code, clientId } = netRef.current;
+    let stop = false; let after = 0;
+    const headers = () => { let tok=''; try { tok = localStorage.getItem('bombclub-api-token-v1') || ''; } catch {} return { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }; };
+    const send = window.setInterval(() => {
+      const m = matchRef.current as any;
+      if (!m?.netSnapshot) return;
+      fetch('/api/royale/relay/' + code, { method: 'POST', headers: headers(), body: JSON.stringify({ packet: { kind: 'pb', from: clientId, ...m.netSnapshot() } }) }).catch(() => {});
+    }, 300);
+    (async () => {
+      while (!stop) {
+        try {
+          const r = await fetch('/api/royale/relay/' + code + '?after=' + after, { headers: headers() });
+          const j = await r.json();
+          after = j.next ?? after;
+          for (const pkt of j.packets || []) {
+            if (pkt.kind === 'pb' && pkt.from !== clientId) (matchRef.current as any)?.applyRemote?.(pkt);
+          }
+        } catch {}
+        await new Promise((res) => setTimeout(res, 300));
+      }
+    })();
+    return () => { stop = true; window.clearInterval(send); };
+  }, [screen]);
   /* خروج از بازی وسط جستجو — تایمرها هرگز مسابقهٔ پشت‌سرِ بسته‌شده را روشن نمی‌کنند */
   useEffect(() => clearSearchTimers, [clearSearchTimers]);
 

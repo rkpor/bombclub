@@ -149,6 +149,7 @@ function publicMe(user) {
     banned: user.banned,
     scores: user.scores,
     createdAt: user.createdAt,
+    clanId: user.clanId || null,
   };
 }
 
@@ -1211,9 +1212,161 @@ app.post('/api/scores', requireAuth, (req, res) => {
   /* v96: سکه/XP دیگر این‌جا اعطا نمی‌شود — پیشرفت واقعی با دلتای اقتصادی
      ‎POST /api/economy‎ (از خود کلاینت) به همین دیتابیس می‌رسد و دو-شمارش ریشه‌کن می‌شود */
   const mission = missionProgress(req.user, result);
+  const newAchievements = recordProScore(req.user, game, result, score);
   db.upsertUser(req.user);
   const rank = leaderboardFor(game, 100).findIndex((r) => r.id === req.user.id) + 1;
-  res.json({ ok: true, me: publicMe(req.user), rank: rank > 0 ? rank : null, mission });
+  res.json({ ok: true, me: publicMe(req.user), rank: rank > 0 ? rank : null, mission, newAchievements, pro: proView(req.user) });
+});
+
+
+/* ═════════ حرفه‌ای: لیگ فصلی، کلن، دستاورد، براکت تورنمنت، پروفایل ═════════
+   اقتصاد گلد دست‌نخورده: جایزه فصل/تورنمنت XP است، نه گلد. */
+function seasonKey() {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
+  return p.find((x) => x.type === 'year').value + '-' + p.find((x) => x.type === 'month').value;
+}
+function leagueTier(points) {
+  if (points >= 700) return { id: 'diamond', fa: 'الماس', icon: '💎' };
+  if (points >= 300) return { id: 'gold', fa: 'طلا', icon: '🥇' };
+  if (points >= 100) return { id: 'silver', fa: 'نقره', icon: '🥈' };
+  return { id: 'bronze', fa: 'برنز', icon: '🥉' };
+}
+function seasonOf(u) {
+  const key = seasonKey();
+  if (!u.season || u.season.key !== key) {
+    if (u.season && u.season.points > 0) { u.lastSeason = u.season; }
+    u.season = { key, points: 0, wins: 0, plays: 0 };
+  }
+  return u.season;
+}
+const ACHIEVEMENTS = [
+  { id: 'first-win', fa: 'اولین برد', icon: '🏅', test: (u) => u.wins >= 1 },
+  { id: 'wins-10', fa: '۱۰ برد', icon: '🎖️', test: (u) => u.wins >= 10 },
+  { id: 'wins-50', fa: '۵۰ برد', icon: '🏆', test: (u) => u.wins >= 50 },
+  { id: 'wins-100', fa: '۱۰۰ برد', icon: '👑', test: (u) => u.wins >= 100 },
+  { id: 'streak-3', fa: '۳ برد پیاپی', icon: '🔥', test: (u) => (u.bestStreak || 0) >= 3 },
+  { id: 'streak-5', fa: '۵ برد پیاپی', icon: '⚡', test: (u) => (u.bestStreak || 0) >= 5 },
+  { id: 'level-5', fa: 'سطح ۵', icon: '⭐', test: (u) => levelOfXp(u.xp) >= 5 },
+  { id: 'level-10', fa: 'سطح ۱۰', icon: '🌟', test: (u) => levelOfXp(u.xp) >= 10 },
+  { id: 'referral', fa: 'دعوت رفیق', icon: '🤝', test: (u) => db.allUsers().some((x) => x.referredBy && String(x.referredBy) === String(u.tgId || u.id)) },
+  { id: 'clan', fa: 'عضو کلن', icon: '🛡️', test: (u) => !!u.clanId },
+  { id: 'season-100', fa: '۱۰۰ امتیاز فصل', icon: '📈', test: (u) => seasonOf(u).points >= 100 },
+  { id: 'tournament', fa: 'قهرمان تورنمنت', icon: '🎯', test: (u) => (u.tournamentWins || 0) >= 1 },
+];
+function levelOfXp(xp) { return Math.floor(Math.sqrt(Math.max(0, xp || 0) / 100)) + 1; }
+function refreshAchievements(u) {
+  u.achievements = u.achievements || [];
+  const have = new Set(u.achievements.map((a) => a.id));
+  const fresh = [];
+  for (const a of ACHIEVEMENTS) {
+    if (!have.has(a.id) && a.test(u)) { u.achievements.push({ id: a.id, at: now() }); fresh.push(a.id); }
+  }
+  return fresh;
+}
+function proView(u) {
+  const s = seasonOf(u);
+  const clan = u.clanId ? (db.state.clans || {})[u.clanId] : null;
+  const plays = (u.wins || 0) + (u.losses || 0);
+  return {
+    season: { ...s, tier: leagueTier(s.points) },
+    level: levelOfXp(u.xp),
+    winrate: plays ? Math.round(((u.wins || 0) / plays) * 100) : 0,
+    streak: u.streak || 0, bestStreak: u.bestStreak || 0,
+    clan: clan ? { id: clan.id, name: clan.name, tag: clan.tag } : null,
+    achievements: ACHIEVEMENTS.map((a) => ({ id: a.id, fa: a.fa, icon: a.icon, unlocked: (u.achievements || []).some((x) => x.id === a.id) })),
+    history: (u.history || []).slice(-20).reverse(),
+    tournamentWins: u.tournamentWins || 0,
+  };
+}
+function recordProScore(u, game, result, score) {
+  const s = seasonOf(u);
+  s.plays += 1;
+  if (result === 'win') { s.points += 25; s.wins += 1; u.streak = (u.streak || 0) + 1; }
+  else if (result === 'draw') { s.points += 8; }
+  else { s.points = Math.max(0, s.points - 10); u.streak = 0; }
+  u.bestStreak = Math.max(u.bestStreak || 0, u.streak || 0);
+  u.history = [...(u.history || []), { t: now(), game, result, score }].slice(-50);
+  return refreshAchievements(u);
+}
+app.get('/api/league', requireAuth, (req, res) => {
+  const key = seasonKey();
+  const top = db.allUsers().filter((u) => !u.banned)
+    .map((u) => { const s = seasonOf(u); return { id: u.id, name: u.name, photo: photoOf(u), points: s.points, wins: s.wins, tier: leagueTier(s.points), clanTag: u.clanId ? (db.state.clans || {})[u.clanId]?.tag || null : null }; })
+    .sort((a, b) => b.points - a.points).slice(0, 50);
+  res.json({ ok: true, season: key, top, me: proView(req.user), prizeXp: 500 });
+});
+app.get('/api/profile/:id', requireAuth, (req, res) => {
+  const u = db.getUser(req.params.id) || db.allUsers().find((x) => x.name === req.params.id);
+  if (!u) return res.status(404).json({ error: 'not-found' });
+  res.json({ ok: true, user: { id: u.id, name: u.name, photo: photoOf(u), xp: u.xp, wins: u.wins, losses: u.losses, vip: u.vip, createdAt: u.createdAt, ...proView(u), ...followStatsFor(u.id), following: (db.state.followEdges || []).some((e) => e.follower === req.user.id && e.target === u.id) } });
+});
+/* کلن‌ها */
+function clanView(c) {
+  const members = db.allUsers().filter((u) => u.clanId === c.id)
+    .map((u) => ({ id: u.id, name: u.name, photo: photoOf(u), xp: u.xp, wins: u.wins, seasonPoints: seasonOf(u).points }))
+    .sort((a, b) => b.xp - a.xp);
+  return { id: c.id, name: c.name, tag: c.tag, ownerId: c.ownerId, createdAt: c.createdAt, members, memberCount: members.length, totalXp: members.reduce((a, m) => a + (m.xp || 0), 0), seasonPoints: members.reduce((a, m) => a + m.seasonPoints, 0) };
+}
+app.get('/api/clans', requireAuth, (req, res) => {
+  const clans = Object.values(db.state.clans || {}).map(clanView).sort((a, b) => b.seasonPoints - a.seasonPoints || b.totalXp - a.totalXp);
+  res.json({ ok: true, clans, myClanId: req.user.clanId || null });
+});
+app.post('/api/clans', requireAuth, (req, res) => {
+  const name = cleanText(req.body?.name, 30); const tag = cleanText(req.body?.tag, 6).toUpperCase();
+  if (name.length < 3 || tag.length < 2) return res.status(400).json({ error: 'bad-clan', message: 'نام کلن حداقل ۳ حرف و تگ حداقل ۲ حرف' });
+  if (req.user.clanId) return res.status(400).json({ error: 'already-in-clan', message: 'اول از کلن فعلی خارج شو' });
+  db.state.clans = db.state.clans || {};
+  if (Object.values(db.state.clans).some((c) => c.name === name || c.tag === tag)) return res.status(400).json({ error: 'clan-exists', message: 'این نام یا تگ گرفته شده' });
+  const clan = { id: 'clan-' + Math.random().toString(36).slice(2, 9), name, tag, ownerId: req.user.id, createdAt: now() };
+  db.state.clans[clan.id] = clan; req.user.clanId = clan.id;
+  refreshAchievements(req.user); db.upsertUser(req.user); db.save();
+  res.json({ ok: true, clan: clanView(clan) });
+});
+app.post('/api/clans/:id/join', requireAuth, (req, res) => {
+  const clan = (db.state.clans || {})[req.params.id];
+  if (!clan) return res.status(404).json({ error: 'not-found' });
+  if (req.user.clanId && req.user.clanId !== clan.id) return res.status(400).json({ error: 'already-in-clan', message: 'اول از کلن فعلی خارج شو' });
+  req.user.clanId = clan.id; refreshAchievements(req.user); db.upsertUser(req.user); db.save();
+  res.json({ ok: true, clan: clanView(clan) });
+});
+app.post('/api/clans/leave', requireAuth, (req, res) => {
+  req.user.clanId = null; db.upsertUser(req.user); db.save();
+  res.json({ ok: true });
+});
+app.get('/api/clans/:id/chat', requireAuth, (req, res) => {
+  if (req.user.clanId !== req.params.id) return res.status(403).json({ error: 'not-member' });
+  const items = db.state.messages.filter((m) => m.kind === 'clan' && m.room === req.params.id).slice(-50);
+  res.json({ ok: true, items });
+});
+app.post('/api/clans/:id/chat', requireAuth, async (req, res) => {
+  if (req.user.clanId !== req.params.id) return res.status(403).json({ error: 'not-member' });
+  if (await isRestricted(req.user)) return res.status(403).json({ error: 'restricted', message: 'بن شدی؛ از چت محرومی' });
+  const text = cleanText(req.body?.text, 300);
+  if (!text) return res.status(400).json({ error: 'empty' });
+  const item = { id: 'm' + now() + Math.random().toString(36).slice(2, 6), kind: 'clan', room: req.params.id, userId: req.user.id, name: req.user.name, text, ts: now() };
+  db.state.messages.push(item); db.state.messages = db.state.messages.slice(-2000); db.save();
+  res.json({ ok: true, item });
+});
+/* براکت تورنمنت حذفی شبانه ساعت ۲۰ — سیدبندی از جدول فصل، جایزه XP */
+app.get('/api/tournament/bracket', requireAuth, (req, res) => {
+  const seeds = db.allUsers().filter((u) => !u.banned)
+    .map((u) => ({ id: u.id, name: u.name, photo: photoOf(u), points: seasonOf(u).points, xp: u.xp }))
+    .sort((a, b) => b.points - a.points || b.xp - a.xp).slice(0, 8);
+  while (seeds.length < 8) seeds.push({ id: null, name: 'جای خالی', photo: null, points: 0, xp: 0 });
+  const pair = (a, b) => ({ a: seeds[a], b: seeds[b], winner: null });
+  const tehranHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tehran', hour: '2-digit', hour12: false }).format(new Date()));
+  res.json({ ok: true, startsAt: '20:00', live: tehranHour === 20, prizeXp: 300, season: seasonKey(),
+    quarter: [pair(0, 7), pair(3, 4), pair(1, 6), pair(2, 5)],
+    semi: [{ a: null, b: null, winner: null }, { a: null, b: null, winner: null }],
+    final: { a: null, b: null, winner: null },
+    note: 'برنده هر بازی با نتیجه آنلاین مشخص می‌شود؛ جایزه قهرمان ۳۰۰ XP' });
+});
+app.post('/api/tournament/win', requireAdmin, (req, res) => {
+  const u = db.getUser(String(req.body?.userId || ''));
+  if (!u) return res.status(404).json({ error: 'not-found' });
+  u.tournamentWins = (u.tournamentWins || 0) + 1; u.xp += 300;
+  refreshAchievements(u); db.upsertUser(u);
+  res.json({ ok: true, user: { id: u.id, name: u.name, xp: u.xp, tournamentWins: u.tournamentWins } });
 });
 
 /* ═════════════════════════ shop (فروشگاه واقعی) ═════════════════════════ */

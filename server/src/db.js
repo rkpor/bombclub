@@ -45,6 +45,7 @@ function emptyState() {
     /** v95: رسیدهای شارژ کیف پول — گلد فقط با تأیید ادمین روی سرور اعمال می‌شود
      *  { id, userId, userName, currency, payAmount, coins, ref, ts, status, resolvedTs, resolvedBy } */
     deposits: [],
+    clans: {},
     config: { ...DEFAULT_CONFIG },
   };
 }
@@ -101,6 +102,7 @@ function applyParsed(parsed) {
     buddyEdges: Array.isArray(parsed.buddyEdges) ? parsed.buddyEdges : [],
     followEdges: Array.isArray(parsed.followEdges) ? parsed.followEdges : [],
     deposits: Array.isArray(parsed.deposits) ? parsed.deposits : [],
+    clans: parsed.clans && typeof parsed.clans === 'object' ? parsed.clans : {},
     config: { ...DEFAULT_CONFIG, ...(parsed.config || {}) },
   };
 }
@@ -145,6 +147,7 @@ function load() {
         buddyEdges: Array.isArray(parsed.buddyEdges) ? parsed.buddyEdges : [],
         followEdges: Array.isArray(parsed.followEdges) ? parsed.followEdges : [],
         deposits: Array.isArray(parsed.deposits) ? parsed.deposits : [],
+    clans: parsed.clans && typeof parsed.clans === 'object' ? parsed.clans : {},
         config: { ...DEFAULT_CONFIG, ...(parsed.config || {}) },
       };
     }

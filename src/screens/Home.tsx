@@ -18,6 +18,7 @@ import { fmtMG } from '@/game/format';
 import { Pay3DCardArt } from '@/components/Pay3D';
 import { SECTIONS_FA } from '@/game/admin';
 import { cn } from '@/utils/cn';
+import { ProHub } from '@/components/ProHub';
 
 
 function PromoBanner() {
@@ -39,6 +40,7 @@ export function HomeScreen() {
         <HomeGreeting />
         <DailyMission />
         <PromoBanner />
+        <ProHub />
         <MaintenanceBanner />
         <AnnouncementBanner />
         {tuneBool('homeOnlineChip', true) && <ChampionsTicker />}

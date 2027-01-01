@@ -182,6 +182,8 @@ export class LocalMatch {
   private finished: LocalResult | null = null;
   private startAt = 0;
   private ballTeam = new Map<number, Team>();
+  private remote: { x: number; y: number; a: number; hp: number; alive: boolean; fire: boolean } | null = null;
+  private remoteSeq = 0;
 
   constructor(
     private readonly view: GameView,
@@ -249,6 +251,17 @@ export class LocalMatch {
   }
 
   nameOf = (id: number): string => this.world.players.get(id)?.name ?? "";
+
+  /* سینک آنلاین: وضعیت من برای حریف واقعی */
+  netSnapshot(): { x: number; y: number; a: number; hp: number; alive: boolean; fire: boolean } {
+    return { x: this.me.sim.x, y: this.me.sim.y, a: this.aim, hp: this.me.hp, alive: this.me.alive, fire: this.input.firing };
+  }
+  /* وضعیت حریف واقعی روی اولین بازیکن تیم مقابل می‌نشیند؛ بقیه ربات می‌مانند */
+  applyRemote(st: { x: number; y: number; a: number; hp: number; alive: boolean; fire: boolean }): void {
+    this.remote = st;
+    const foe = [...this.world.players.values()].find((p) => p.team === 1);
+    if (foe) foe.bot = null;
+  }
 
   /** تعویض اسلحه برای تولد دوباره — مثل فرمان «marker» سرور بازی اصلی */
   setMarker(id: MarkerId): void {
@@ -368,7 +381,18 @@ export class LocalMatch {
        (آرایهٔ [s,mx,my,a,b]) فرستاده می‌شود — قبلاً آبجکت خام می‌رفت و در
        World.pushCmds بی‌صدا کنار گذاشته می‌شد؛ نتیجه: بازیکن انسانی کامل میخکوب بود. */
     w.pushCmds(this.me.id, [[cmd.s, cmd.mx, cmd.my, cmd.a, cmd.b]], w.tick);
+    if (this.remote) {
+      const foe = [...w.players.values()].find((p) => p.team === 1);
+      if (foe) w.pushCmds(foe.id, [[++this.remoteSeq, 0, 0, Math.round(this.remote.a * 1000), this.remote.fire ? BTN_FIRE : 0]], w.tick);
+    }
     w.step();
+    if (this.remote) {
+      const foe = [...w.players.values()].find((p) => p.team === 1);
+      if (foe) {
+        foe.sim.x = this.remote.x; foe.sim.y = this.remote.y; foe.sim.a = this.remote.a;
+        foe.hp = this.remote.hp; foe.alive = this.remote.alive;
+      }
+    }
     this.processEvents();
     if (this.phase === "live") {
       const left = this.clockLeft();
